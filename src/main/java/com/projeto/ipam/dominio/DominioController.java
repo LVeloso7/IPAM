@@ -1,4 +1,4 @@
-package com.projeto.ipam.secao;
+package com.projeto.ipam.dominio;
 
 import java.net.URI;
 import java.util.List;
@@ -19,36 +19,36 @@ import org.springframework.web.util.UriComponentsBuilder;
 import jakarta.validation.Valid;
 
 @RestController
-@RequestMapping("/api/secoes")
-public class SecaoController {
+@RequestMapping("/api/dominios")
+public class DominioController {
 
-    private final SecaoService service;
+    private final DominioService service;
 
-    public SecaoController(SecaoService service) {
+    public DominioController(DominioService service) {
         this.service = service;
     }
 
     @GetMapping
-    public List<SecaoResponse> listar() {
-        return service.listar().stream().map(SecaoResponse::de).toList();
+    public List<DominioResponse> listar() {
+        return service.listar().stream().map(DominioResponse::de).toList();
     }
 
     @GetMapping("/{id}")
-    public SecaoResponse buscar(@PathVariable Long id) {
-        return SecaoResponse.de(service.buscarPorId(id));
+    public DominioResponse buscar(@PathVariable Long id) {
+        return DominioResponse.de(service.buscarPorId(id));
     }
 
     @PostMapping
-    public ResponseEntity<SecaoResponse> criar(@Valid @RequestBody SecaoRequest req,
+    public ResponseEntity<DominioResponse> criar(@Valid @RequestBody DominioRequest req,
                                                UriComponentsBuilder uriBuilder) {
-        Secao secao = service.criar(req.nome(), req.descricao());
-        URI local = uriBuilder.path("/api/secoes/{id}").buildAndExpand(secao.getId()).toUri();
-        return ResponseEntity.created(local).body(SecaoResponse.de(secao));
+        Dominio dominio = service.criar(req.nome(), req.descricao());
+        URI local = uriBuilder.path("/api/dominios/{id}").buildAndExpand(dominio.getId()).toUri();
+        return ResponseEntity.created(local).body(DominioResponse.de(dominio));
     }
 
     @PutMapping("/{id}")
-    public SecaoResponse atualizar(@PathVariable Long id, @Valid @RequestBody SecaoRequest req) {
-        return SecaoResponse.de(service.atualizar(id, req.nome(), req.descricao()));
+    public DominioResponse atualizar(@PathVariable Long id, @Valid @RequestBody DominioRequest req) {
+        return DominioResponse.de(service.atualizar(id, req.nome(), req.descricao()));
     }
 
     @DeleteMapping("/{id}")

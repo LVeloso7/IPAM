@@ -78,11 +78,11 @@ public interface SubRedeRepository extends JpaRepository<SubRede, Long> {
             """, nativeQuery = true)
     int promoverFilhas(@Param("removidaId") Long removidaId);
 
-        boolean existsBySecaoId(Long secaoId);
+        boolean existsByDominioId(Long dominioId);
 
-    @Query(value = "SELECT * FROM sub_rede WHERE secao_id = :secaoId ORDER BY cidr",
+    @Query(value = "SELECT * FROM sub_rede WHERE dominio_id = :dominioId ORDER BY cidr",
            nativeQuery = true)
-    List<SubRede> listarPorSecao(@Param("secaoId") Long secaoId);
+    List<SubRede> listarPorDominio(@Param("dominioId") Long dominioId);
 
         boolean existsByVlanId(Long vlanId);
 

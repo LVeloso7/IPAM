@@ -1,4 +1,4 @@
-package com.projeto.ipam.secao;
+package com.projeto.ipam.dominio;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -8,8 +8,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "secao")
-public class Secao {
+@Table(name = "dominio")
+public class Dominio {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -21,10 +21,10 @@ public class Secao {
     @Column(name = "descricao", columnDefinition = "text")
     private String descricao;
 
-    protected Secao() {
+    protected Dominio() {
     }
 
-    public Secao(String nome, String descricao) {
+    public Dominio(String nome, String descricao) {
         this.nome = nome;
         this.descricao = descricao;
     }

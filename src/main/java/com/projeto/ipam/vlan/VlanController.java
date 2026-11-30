@@ -28,16 +28,16 @@ public class VlanController {
         this.service = service;
     }
 
-    @GetMapping("/secoes/{secaoId}/vlans")
-    public List<VlanResponse> listarPorSecao(@PathVariable Long secaoId) {
-        return service.listarPorSecao(secaoId).stream().map(VlanResponse::de).toList();
+    @GetMapping("/dominios/{dominioId}/vlans")
+    public List<VlanResponse> listarPorDominio(@PathVariable Long dominioId) {
+        return service.listarPorDominio(dominioId).stream().map(VlanResponse::de).toList();
     }
 
-    @PostMapping("/secoes/{secaoId}/vlans")
-    public ResponseEntity<VlanResponse> criar(@PathVariable Long secaoId,
+    @PostMapping("/dominios/{dominioId}/vlans")
+    public ResponseEntity<VlanResponse> criar(@PathVariable Long dominioId,
                                               @Valid @RequestBody VlanRequest req,
                                               UriComponentsBuilder uriBuilder) {
-        Vlan vlan = service.criar(secaoId, req.numero(), req.nome(), req.descricao());
+        Vlan vlan = service.criar(dominioId, req.numero(), req.nome(), req.descricao());
         URI local = uriBuilder.path("/api/vlans/{id}").buildAndExpand(vlan.getId()).toUri();
         return ResponseEntity.created(local).body(VlanResponse.de(vlan));
     }

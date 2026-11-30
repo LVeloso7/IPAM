@@ -4,7 +4,7 @@ import java.time.Instant;
 
 import org.hibernate.annotations.ColumnTransformer;
 
-import com.projeto.ipam.secao.Secao;
+import com.projeto.ipam.dominio.Dominio;
 import com.projeto.ipam.vrf.Vrf;
 import com.projeto.ipam.vlan.Vlan;
 
@@ -31,8 +31,8 @@ public class SubRede {
     private Vrf vrf;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "secao_id", nullable = false)
-    private Secao secao;
+    @JoinColumn(name = "dominio_id", nullable = false)
+    private Dominio dominio;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "pai_id")
@@ -61,10 +61,10 @@ public class SubRede {
     protected SubRede() {
     }
 
-        public SubRede(Vrf vrf, Secao secao, String cidr, Vlan vlan, String unidade,
+        public SubRede(Vrf vrf, Dominio dominio, String cidr, Vlan vlan, String unidade,
                    String descricao, String criadoPor) {
         this.vrf = vrf;
-        this.secao = secao;
+        this.dominio = dominio;
         this.cidr = cidr;
         this.vlan= vlan;
         this.unidade = unidade;
@@ -73,9 +73,9 @@ public class SubRede {
         this.criadoEm = Instant.now();
     }
 
-    // VRF e CIDR são imutáveis; a seção, por ser organizacional, pode mudar.
-    public void atualizarDados(Secao secao, Vlan vlan, String unidade, String descricao) {
-        this.secao = secao;
+    // VRF e CIDR são imutáveis; O dominio, por ser organizacional, pode mudar.
+    public void atualizarDados(Dominio dominio, Vlan vlan, String unidade, String descricao) {
+        this.dominio = dominio;
         this.vlan = vlan;
         this.unidade = unidade;
         this.descricao = descricao;
@@ -86,7 +86,7 @@ public class SubRede {
         this.pai = pai;
     }
 
-    public Secao getSecao() { return secao; }
+    public Dominio getDominio() { return dominio; }
     public Long getId() { return id; }
     public Vrf getVrf() { return vrf; }
     public SubRede getPai() { return pai; }

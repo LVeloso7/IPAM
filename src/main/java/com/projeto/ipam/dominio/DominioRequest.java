@@ -1,9 +1,9 @@
-package com.projeto.ipam.secao;
+package com.projeto.ipam.dominio;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-public record SecaoRequest(
+public record DominioRequest(
 
         @NotBlank(message = "O nome é obrigatório")
         @Size(max = 100, message = "O nome deve ter no máximo 100 caracteres")

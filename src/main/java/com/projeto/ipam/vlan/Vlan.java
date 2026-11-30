@@ -1,6 +1,6 @@
 package com.projeto.ipam.vlan;
 
-import com.projeto.ipam.secao.Secao;
+import com.projeto.ipam.dominio.Dominio;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -21,8 +21,8 @@ public class Vlan {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "secao_id", nullable = false, updatable = false)
-    private Secao secao;
+    @JoinColumn(name = "dominio_id", nullable = false, updatable = false)
+    private Dominio dominio;
 
     @Column(name = "numero", nullable = false)
     private Integer numero;
@@ -36,8 +36,8 @@ public class Vlan {
     protected Vlan() {
     }
 
-    public Vlan(Secao secao, Integer numero, String nome, String descricao) {
-        this.secao = secao;
+    public Vlan(Dominio dominio, Integer numero, String nome, String descricao) {
+        this.dominio = dominio;
         this.numero = numero;
         this.nome = nome;
         this.descricao = descricao;
@@ -50,7 +50,7 @@ public class Vlan {
     }
 
     public Long getId() { return id; }
-    public Secao getSecao() { return secao; }
+    public Dominio getDominio() { return dominio; }
     public Integer getNumero() { return numero; }
     public String getNome() { return nome; }
     public String getDescricao() { return descricao; }

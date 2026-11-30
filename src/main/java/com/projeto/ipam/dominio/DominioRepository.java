@@ -1,8 +1,8 @@
-package com.projeto.ipam.secao;
+package com.projeto.ipam.dominio;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface SecaoRepository extends JpaRepository<Secao, Long> {
+public interface DominioRepository extends JpaRepository<Dominio, Long> {
 
     boolean existsByNomeIgnoreCase(String nome);
 

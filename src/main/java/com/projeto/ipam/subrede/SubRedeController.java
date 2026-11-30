@@ -47,7 +47,7 @@ public class SubRedeController {
                                                  @Valid @RequestBody SubRedeCriacaoRequest req,
                                                  Authentication autenticacao,
                                                  UriComponentsBuilder uriBuilder) {
-        SubRedeResponse criada = service.criar(vrfId, req.secaoId(), req.cidr(), 
+        SubRedeResponse criada = service.criar(vrfId, req.dominioId(), req.cidr(), 
         req.vlanId(), req.unidade(), req.descricao(), autenticacao.getName());
 
         URI local = uriBuilder.path("/api/sub-redes/{id}")
@@ -74,15 +74,15 @@ public class SubRedeController {
         return service.listarFilhas(id);
     }
 
-    @GetMapping("/secoes/{secaoId}/sub-redes")
-    public List<SubRedeResponse> listarPorSecao(@PathVariable Long secaoId) {
-        return service.listarPorSecao(secaoId);
+    @GetMapping("/dominios/{dominioId}/sub-redes")
+    public List<SubRedeResponse> listarPorDominio(@PathVariable Long dominioId) {
+        return service.listarPorDominio(dominioId);
     }
 
     @PutMapping("/sub-redes/{id}")
     public SubRedeResponse atualizar(@PathVariable Long id,
                                      @Valid @RequestBody SubRedeAtualizacaoRequest req) {
-        return service.atualizar(id, req.secaoId(), req.vlanId(), req.unidade(), req.descricao());
+        return service.atualizar(id, req.dominioId(), req.vlanId(), req.unidade(), req.descricao());
     }
 
     @DeleteMapping("/sub-redes/{id}")

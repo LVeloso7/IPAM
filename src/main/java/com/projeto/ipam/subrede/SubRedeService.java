@@ -15,8 +15,8 @@ import com.projeto.ipam.comum.RecursoNaoEncontradoException;
 import com.projeto.ipam.comum.Textos;
 import com.projeto.ipam.ip.ContagemPorSubRede;
 import com.projeto.ipam.ip.EnderecoIpRepository;
-import com.projeto.ipam.secao.Secao;
-import com.projeto.ipam.secao.SecaoService;
+import com.projeto.ipam.dominio.Dominio;
+import com.projeto.ipam.dominio.DominioService;
 import com.projeto.ipam.vlan.Vlan;
 import com.projeto.ipam.vlan.VlanService;
 import com.projeto.ipam.vrf.Vrf;
@@ -29,18 +29,18 @@ public class SubRedeService {
     private final SubRedeRepository repository;
     private final EnderecoIpRepository ipRepository;
     private final VrfService vrfService;
-    private final SecaoService secaoService;
+    private final DominioService dominioService;
     private final VlanService vlanService;
 
     public SubRedeService(SubRedeRepository repository,
                           EnderecoIpRepository ipRepository,
                           VrfService vrfService,
-                          SecaoService secaoService,
+                          DominioService dominioService,
                           VlanService vlanService) {
         this.repository = repository;
         this.ipRepository = ipRepository;
         this.vrfService = vrfService;
-        this.secaoService = secaoService;
+        this.dominioService = dominioService;
         this.vlanService = vlanService;
     }
 
@@ -53,9 +53,9 @@ public class SubRedeService {
         return paraRespostas(repository.listarPorVrf(vrfId));
     }
 
-    public List<SubRedeResponse> listarPorSecao(Long secaoId) {
-        secaoService.buscarPorId(secaoId);
-        return paraRespostas(repository.listarPorSecao(secaoId));
+    public List<SubRedeResponse> listarPorDominio(Long dominioId) {
+        dominioService.buscarPorId(dominioId);
+        return paraRespostas(repository.listarPorDominio(dominioId));
     }
 
     public List<SubRedeResponse> listarPorVlan(Long vlanId) {
@@ -114,11 +114,11 @@ public class SubRedeService {
     // ---------------------------------------------------------------
 
     @Transactional
-    public SubRedeResponse criar(Long vrfId, Long secaoId, String cidr, Long vlanId,
+    public SubRedeResponse criar(Long vrfId, Long dominioId, String cidr, Long vlanId,
                                  String unidade, String descricao, String usuario) {
         String cidrNormalizado = EnderecoRede.normalizarCidr(cidr);
-        Secao secao = secaoService.buscarPorId(secaoId);
-        Vlan vlan = resolverVlan(vlanId, secao);
+        Dominio dominio = dominioService.buscarPorId(dominioId);
+        Vlan vlan = resolverVlan(vlanId, dominio);
         Vrf vrf = vrfService.bloquearParaAlteracao(vrfId);
 
         if (repository.existeNaVrf(vrfId, cidrNormalizado)) {
@@ -136,7 +136,7 @@ public class SubRedeService {
             }
         }
 
-        SubRede nova = new SubRede(vrf, secao, cidrNormalizado, vlan,
+        SubRede nova = new SubRede(vrf, dominio, cidrNormalizado, vlan,
                 Textos.normalizar(unidade), Textos.normalizar(descricao), usuario);
         nova.definirPai(pai);
 
@@ -151,13 +151,13 @@ public class SubRedeService {
     }
 
     @Transactional
-    public SubRedeResponse atualizar(Long id, Long secaoId, Long vlanId,
+    public SubRedeResponse atualizar(Long id, Long dominioId, Long vlanId,
                                      String unidade, String descricao) {
         SubRede subRede = carregar(id);
-        Secao secao = secaoService.buscarPorId(secaoId);
-        Vlan vlan = resolverVlan(vlanId, secao);
+        Dominio dominio = dominioService.buscarPorId(dominioId);
+        Vlan vlan = resolverVlan(vlanId, dominio);
 
-        subRede.atualizarDados(secao, vlan,
+        subRede.atualizarDados(dominio, vlan,
                 Textos.normalizar(unidade), Textos.normalizar(descricao));
         return paraResposta(subRede);
     }
@@ -186,15 +186,15 @@ public class SubRedeService {
                         "Sub-rede " + id + " não encontrada"));
     }
 
-    // A VLAN precisa pertencer à mesma seção da sub-rede.
-    private Vlan resolverVlan(Long vlanId, Secao secao) {
+    // A VLAN precisa pertencer ao mesmo dominio da sub-rede.
+    private Vlan resolverVlan(Long vlanId, Dominio dominio) {
         if (vlanId == null) {
             return null;
         }
         Vlan vlan = vlanService.buscarPorId(vlanId);
-        if (!vlan.getSecao().getId().equals(secao.getId())) {
+        if (!vlan.getDominio().getId().equals(dominio.getId())) {
             throw new DadoInvalidoException("A VLAN " + vlan.getNumero()
-                    + " pertence a outra seção. Escolha uma VLAN da seção '" + secao.getNome() + "'");
+                    + " pertence a outro domínio. Escolha uma VLAN do domínio '" + dominio.getNome() + "'");
         }
         return vlan;
     }

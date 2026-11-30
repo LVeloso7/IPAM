@@ -4,7 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.projeto.ipam.ip.EnderecoIpRepository;
-import com.projeto.ipam.secao.SecaoRepository;
+import com.projeto.ipam.dominio.DominioRepository;
 import com.projeto.ipam.subrede.SubRedeRepository;
 import com.projeto.ipam.vlan.VlanRepository;
 import com.projeto.ipam.vrf.VrfRepository;
@@ -14,16 +14,16 @@ import com.projeto.ipam.vrf.VrfRepository;
 public class PainelService {
 
     private final VrfRepository vrfRepository;
-    private final SecaoRepository secaoRepository;
+    private final DominioRepository dominioRepository;
     private final SubRedeRepository subRedeRepository;
     private final VlanRepository vlanRepository;
     private final EnderecoIpRepository enderecoIpRepository;
 
-    public PainelService(VrfRepository vrfRepository, SecaoRepository secaoRepository,
+    public PainelService(VrfRepository vrfRepository, DominioRepository dominioRepository,
                          SubRedeRepository subRedeRepository, VlanRepository vlanRepository,
                          EnderecoIpRepository enderecoIpRepository) {
         this.vrfRepository = vrfRepository;
-        this.secaoRepository = secaoRepository;
+        this.dominioRepository = dominioRepository;
         this.subRedeRepository = subRedeRepository;
         this.vlanRepository = vlanRepository;
         this.enderecoIpRepository = enderecoIpRepository;
@@ -32,7 +32,7 @@ public class PainelService {
     public ResumoResponse resumo() {
         return new ResumoResponse(
                 vrfRepository.count(),
-                secaoRepository.count(),
+                dominioRepository.count(),
                 subRedeRepository.count(),
                 vlanRepository.count(),
                 enderecoIpRepository.count());

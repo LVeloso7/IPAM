@@ -6,11 +6,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface VlanRepository extends JpaRepository<Vlan, Long> {
 
-    List<Vlan> findBySecaoIdOrderByNumeroAsc(Long secaoId);
+    List<Vlan> findByDominioIdOrderByNumeroAsc(Long dominioId);
 
-    boolean existsBySecaoId(Long secaoId);
+    boolean existsByDominioId(Long dominioId);
 
-    boolean existsBySecaoIdAndNumero(Long secaoId, Integer numero);
+    boolean existsByDominioIdAndNumero(Long dominioId, Integer numero);
 
-    boolean existsBySecaoIdAndNumeroAndIdNot(Long secaoId, Integer numero, Long id);
+    boolean existsByDominioIdAndNumeroAndIdNot(Long dominioId, Integer numero, Long id);
 }

@@ -5,8 +5,8 @@ import jakarta.validation.constraints.NotNull;
 
 public record SubRedeAtualizacaoRequest(
 
-        @NotNull(message = "A seção é obrigatória")
-        Long secaoId,
+        @NotNull(message = "O domínio é obrigatório")
+        Long dominioId,
 
         Long vlanId,
 
