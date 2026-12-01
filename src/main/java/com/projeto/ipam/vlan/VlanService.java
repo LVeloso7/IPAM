@@ -11,6 +11,7 @@ import com.projeto.ipam.comum.Textos;
 import com.projeto.ipam.dominio.Dominio;
 import com.projeto.ipam.dominio.DominioService;
 import com.projeto.ipam.subrede.SubRedeRepository;
+import com.projeto.ipam.vlan.AplicadorVlanPadrao;
 
 @Service
 @Transactional(readOnly = true)
@@ -19,12 +20,14 @@ public class VlanService {
     private final VlanRepository repository;
     private final DominioService dominioService;
     private final SubRedeRepository subRedeRepository;
+    private final AplicadorVlanPadrao aplicadorVlanPadrao;
 
     public VlanService(VlanRepository repository, DominioService dominioService,
-                       SubRedeRepository subRedeRepository) {
+            SubRedeRepository subRedeRepository, AplicadorVlanPadrao aplicadorVlanPadrao) {
         this.repository = repository;
         this.dominioService = dominioService;
         this.subRedeRepository = subRedeRepository;
+        this.aplicadorVlanPadrao = aplicadorVlanPadrao;
     }
 
     public List<Vlan> listarPorDominio(Long dominioId) {
@@ -67,5 +70,11 @@ public class VlanService {
                     + " está em uso por sub-redes e não pode ser excluída");
         }
         repository.delete(vlan);
+    }
+
+    @Transactional
+    public int aplicarPadrao(Long dominioId) {
+        Dominio dominio = dominioService.buscarPorId(dominioId);
+        return aplicadorVlanPadrao.aplicar(dominio);
     }
 }

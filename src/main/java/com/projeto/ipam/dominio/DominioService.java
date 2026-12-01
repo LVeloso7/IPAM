@@ -11,6 +11,7 @@ import com.projeto.ipam.comum.RecursoNaoEncontradoException;
 import com.projeto.ipam.comum.Textos;
 import com.projeto.ipam.subrede.SubRedeRepository;
 import com.projeto.ipam.vlan.VlanRepository;
+import com.projeto.ipam.vlan.AplicadorVlanPadrao;
 
 @Service
 @Transactional(readOnly = true)
@@ -19,11 +20,14 @@ public class DominioService {
     private final DominioRepository repository;
     private final SubRedeRepository subRedeRepository;
     private final VlanRepository vlanRepository;
+    private final AplicadorVlanPadrao aplicadorVlanPadrao;
 
-    public DominioService(DominioRepository repository, SubRedeRepository subRedeRepository, VlanRepository vlanRepository) {
+    public DominioService(DominioRepository repository, SubRedeRepository subRedeRepository,
+            VlanRepository vlanRepository, AplicadorVlanPadrao aplicadorVlanPadrao) {
         this.repository = repository;
         this.subRedeRepository = subRedeRepository;
         this.vlanRepository = vlanRepository;
+        this.aplicadorVlanPadrao = aplicadorVlanPadrao;
     }
 
     public List<Dominio> listar() {
@@ -41,7 +45,9 @@ public class DominioService {
         if (repository.existsByNomeIgnoreCase(nomeLimpo)) {
             throw new ConflitoException("Já existe um domínio com o nome '" + nomeLimpo + "'");
         }
-        return repository.save(new Dominio(nomeLimpo, Textos.normalizar(descricao)));
+        Dominio dominio = repository.save(new Dominio(nomeLimpo, Textos.normalizar(descricao)));
+        aplicadorVlanPadrao.aplicar(dominio);
+        return dominio;
     }
 
     @Transactional

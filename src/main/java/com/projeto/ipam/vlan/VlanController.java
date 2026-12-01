@@ -35,8 +35,8 @@ public class VlanController {
 
     @PostMapping("/dominios/{dominioId}/vlans")
     public ResponseEntity<VlanResponse> criar(@PathVariable Long dominioId,
-                                              @Valid @RequestBody VlanRequest req,
-                                              UriComponentsBuilder uriBuilder) {
+            @Valid @RequestBody VlanRequest req,
+            UriComponentsBuilder uriBuilder) {
         Vlan vlan = service.criar(dominioId, req.numero(), req.nome(), req.descricao());
         URI local = uriBuilder.path("/api/vlans/{id}").buildAndExpand(vlan.getId()).toUri();
         return ResponseEntity.created(local).body(VlanResponse.de(vlan));
@@ -56,5 +56,10 @@ public class VlanController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void excluir(@PathVariable Long id) {
         service.excluir(id);
+    }
+
+    @PostMapping("/dominios/{dominioId}/vlans/aplicar-padrao")
+    public AplicacaoPadraoResponse aplicarPadrao(@PathVariable Long dominioId) {
+        return new AplicacaoPadraoResponse(service.aplicarPadrao(dominioId));
     }
 }
