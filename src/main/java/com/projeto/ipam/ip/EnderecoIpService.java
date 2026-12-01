@@ -31,6 +31,10 @@ public class EnderecoIpService {
         this.vrfService = vrfService;
     }
 
+    // ---------------------------------------------------------------
+    // Consultas
+    // ---------------------------------------------------------------
+
     public List<EnderecoIpResponse> listarPorSubRede(Long subRedeId) {
         carregarSubRede(subRedeId);
         return repository.listarPorSubRede(subRedeId).stream()
@@ -55,6 +59,18 @@ public class EnderecoIpService {
     public List<EnderecoIpResponse> buscarPorHostname(String termo) {
         return repository.findTop100ByHostnameContainingIgnoreCaseOrderByHostnameAsc(termo.strip())
                 .stream()
+                .map(EnderecoIpResponse::de)
+                .toList();
+    }
+
+    // IPs com exatamente este hostname, para avisar sobre repetição antes de salvar.
+    public List<EnderecoIpResponse> buscarMesmoHostname(String hostname, Long ignorarId) {
+        String normalizado = normalizarHostname(hostname);
+        if (normalizado == null) {
+            return List.of();
+        }
+        return repository.findTop10ByHostnameIgnoreCaseOrderByEnderecoAsc(normalizado).stream()
+                .filter(ip -> !ip.getId().equals(ignorarId))
                 .map(EnderecoIpResponse::de)
                 .toList();
     }
@@ -86,9 +102,14 @@ public class EnderecoIpService {
         return new ProximoIpResponse(subRede.getId(), subRede.getCidr(), livre);
     }
 
+    // ---------------------------------------------------------------
+    // Alterações
+    // ---------------------------------------------------------------
+
     @Transactional
     public EnderecoIpResponse criar(Long vrfId, String endereco, String hostname, String mac,
-                                    StatusIp status, String descricao, String usuario) {
+                                    StatusIp status, Boolean gateway, String responsavel,
+                                    String descricao, String usuario) {
         String ip = EnderecoRede.normalizarIp(endereco);
         String macNormalizado = EnderecoRede.normalizarMac(mac);
         vrfService.bloquearParaAlteracao(vrfId);
@@ -105,24 +126,52 @@ public class EnderecoIpService {
             throw new ConflitoException("O IP " + ip + " já está cadastrado nesta VRF");
         }
 
+        boolean ehGateway = Boolean.TRUE.equals(gateway);
+        if (ehGateway) {
+            garantirGatewayUnico(subRede, null);
+        }
+
         EnderecoIp novo = new EnderecoIp(subRede, ip, normalizarHostname(hostname), macNormalizado,
-                status != null ? status : StatusIp.EM_USO, Textos.normalizar(descricao), usuario);
+                status != null ? status : StatusIp.EM_USO, ehGateway,
+                Textos.normalizar(responsavel), Textos.normalizar(descricao), usuario);
 
         return EnderecoIpResponse.de(repository.save(novo));
     }
 
     @Transactional
-    public EnderecoIpResponse atualizar(Long id, String hostname, String mac,
-                                        StatusIp status, String descricao, String usuario) {
+    public EnderecoIpResponse atualizar(Long id, String hostname, String mac, StatusIp status,
+                                        Boolean gateway, String responsavel, String descricao,
+                                        String usuario) {
         EnderecoIp ip = carregar(id);
-        ip.atualizar(normalizarHostname(hostname), EnderecoRede.normalizarMac(mac),
-                status, Textos.normalizar(descricao), usuario);
+
+        boolean ehGateway = Boolean.TRUE.equals(gateway);
+        if (ehGateway) {
+            garantirGatewayUnico(ip.getSubRede(), ip.getId());
+        }
+
+        ip.atualizar(normalizarHostname(hostname), EnderecoRede.normalizarMac(mac), status,
+                ehGateway, Textos.normalizar(responsavel), Textos.normalizar(descricao), usuario);
         return EnderecoIpResponse.de(ip);
     }
 
     @Transactional
     public void excluir(Long id) {
         repository.delete(carregar(id));
+    }
+
+    // ---------------------------------------------------------------
+    // Auxiliares
+    // ---------------------------------------------------------------
+
+    // Recusa um segundo gateway na sub-rede, ignorando o próprio IP em uma edição.
+    private void garantirGatewayUnico(SubRede subRede, Long ipIgnorado) {
+        repository.findBySubRedeIdAndGatewayTrue(subRede.getId())
+                .filter(atual -> !atual.getId().equals(ipIgnorado))
+                .ifPresent(atual -> {
+                    throw new ConflitoException("A sub-rede " + subRede.getCidr()
+                            + " já tem um gateway: " + atual.getEndereco()
+                            + ". Desmarque-o antes de definir outro.");
+                });
     }
 
     private EnderecoIp carregar(Long id) {

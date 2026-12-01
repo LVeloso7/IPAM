@@ -50,6 +50,12 @@ public class EnderecoIp {
     @Column(name = "status", nullable = false, length = 20)
     private StatusIp status;
 
+    @Column(name = "gateway", nullable = false)
+    private boolean gateway;
+
+    @Column(name = "responsavel", length = 100)
+    private String responsavel;
+
     @Column(name = "descricao", columnDefinition = "text")
     private String descricao;
 
@@ -69,38 +75,86 @@ public class EnderecoIp {
     }
 
     public EnderecoIp(SubRede subRede, String endereco, String hostname, String mac,
-                      StatusIp status, String descricao, String usuario) {
+            StatusIp status, boolean gateway, String responsavel,
+            String descricao, String usuario) {
         this.vrf = subRede.getVrf();
         this.subRede = subRede;
         this.endereco = endereco;
         this.hostname = hostname;
         this.mac = mac;
         this.status = status;
+        this.gateway = gateway;
+        this.responsavel = responsavel;
         this.descricao = descricao;
         this.criadoPor = usuario;
         this.criadoEm = Instant.now();
     }
 
-    public void atualizar(String hostname, String mac, StatusIp status,
-                          String descricao, String usuario) {
+    public void atualizar(String hostname, String mac, StatusIp status, boolean gateway,
+            String responsavel, String descricao, String usuario) {
         this.hostname = hostname;
         this.mac = mac;
         this.status = status;
+        this.gateway = gateway;
+        this.responsavel = responsavel;
         this.descricao = descricao;
         this.atualizadoPor = usuario;
         this.atualizadoEm = Instant.now();
     }
 
-    public Long getId() { return id; }
-    public Vrf getVrf() { return vrf; }
-    public SubRede getSubRede() { return subRede; }
-    public String getEndereco() { return endereco; }
-    public String getHostname() { return hostname; }
-    public String getMac() { return mac; }
-    public StatusIp getStatus() { return status; }
-    public String getDescricao() { return descricao; }
-    public Instant getCriadoEm() { return criadoEm; }
-    public String getCriadoPor() { return criadoPor; }
-    public Instant getAtualizadoEm() { return atualizadoEm; }
-    public String getAtualizadoPor() { return atualizadoPor; }
+    public Long getId() {
+        return id;
+    }
+
+    public Vrf getVrf() {
+        return vrf;
+    }
+
+    public SubRede getSubRede() {
+        return subRede;
+    }
+
+    public String getEndereco() {
+        return endereco;
+    }
+
+    public String getHostname() {
+        return hostname;
+    }
+
+    public String getMac() {
+        return mac;
+    }
+
+    public StatusIp getStatus() {
+        return status;
+    }
+
+    public String getDescricao() {
+        return descricao;
+    }
+
+    public Instant getCriadoEm() {
+        return criadoEm;
+    }
+
+    public String getCriadoPor() {
+        return criadoPor;
+    }
+
+    public Instant getAtualizadoEm() {
+        return atualizadoEm;
+    }
+
+    public String getAtualizadoPor() {
+        return atualizadoPor;
+    }
+
+    public boolean isGateway() {
+        return gateway;
+    }
+
+    public String getResponsavel() {
+        return responsavel;
+    }
 }

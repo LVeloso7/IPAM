@@ -47,8 +47,9 @@ public class EnderecoIpController {
                                                     @Valid @RequestBody EnderecoIpCriacaoRequest req,
                                                     Authentication autenticacao,
                                                     UriComponentsBuilder uriBuilder) {
-        EnderecoIpResponse criado = service.criar(vrfId, req.endereco(), req.hostname(),
-                req.mac(), req.status(), req.descricao(), autenticacao.getName());
+        EnderecoIpResponse criado = service.criar(vrfId, req.endereco(), req.hostname(), req.mac(),
+                req.status(), req.gateway(), req.responsavel(), req.descricao(),
+                autenticacao.getName());
 
         URI local = uriBuilder.path("/api/ips/{id}").buildAndExpand(criado.id()).toUri();
         return ResponseEntity.created(local).body(criado);
@@ -69,6 +70,16 @@ public class EnderecoIpController {
         return service.buscarPorHostname(termo);
     }
 
+    // Usado pela interface para avisar sobre hostnames repetidos antes de salvar.
+    @GetMapping("/ips/mesmo-hostname")
+    public List<EnderecoIpResponse> buscarMesmoHostname(@RequestParam String hostname,
+                                                        @RequestParam(required = false) Long ignorarId) {
+        if (hostname.length() > 253) {
+            throw new DadoInvalidoException("O hostname deve ter no máximo 253 caracteres");
+        }
+        return service.buscarMesmoHostname(hostname, ignorarId);
+    }
+
     @GetMapping("/ips/{id}")
     public EnderecoIpResponse buscar(@PathVariable Long id) {
         return service.buscarPorId(id);
@@ -78,8 +89,8 @@ public class EnderecoIpController {
     public EnderecoIpResponse atualizar(@PathVariable Long id,
                                         @Valid @RequestBody EnderecoIpAtualizacaoRequest req,
                                         Authentication autenticacao) {
-        return service.atualizar(id, req.hostname(), req.mac(), req.status(),
-                req.descricao(), autenticacao.getName());
+        return service.atualizar(id, req.hostname(), req.mac(), req.status(), req.gateway(),
+                req.responsavel(), req.descricao(), autenticacao.getName());
     }
 
     @DeleteMapping("/ips/{id}")

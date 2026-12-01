@@ -19,6 +19,11 @@ public record EnderecoIpCriacaoRequest(
 
         StatusIp status,
 
+        Boolean gateway,
+
+        @Size(max = 100, message = "O responsável deve ter no máximo 100 caracteres")
+        String responsavel,
+
         @Size(max = 2000, message = "A descrição deve ter no máximo 2000 caracteres")
         String descricao
 ) {
