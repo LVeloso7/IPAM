@@ -30,36 +30,36 @@ public class VlanController {
 
     @GetMapping("/dominios/{dominioId}/vlans")
     public List<VlanResponse> listarPorDominio(@PathVariable Long dominioId) {
-        return service.listarPorDominio(dominioId).stream().map(VlanResponse::de).toList();
+        return service.listarPorDominio(dominioId);
     }
 
     @PostMapping("/dominios/{dominioId}/vlans")
     public ResponseEntity<VlanResponse> criar(@PathVariable Long dominioId,
-            @Valid @RequestBody VlanRequest req,
-            UriComponentsBuilder uriBuilder) {
-        Vlan vlan = service.criar(dominioId, req.numero(), req.nome(), req.descricao());
-        URI local = uriBuilder.path("/api/vlans/{id}").buildAndExpand(vlan.getId()).toUri();
-        return ResponseEntity.created(local).body(VlanResponse.de(vlan));
+                                              @Valid @RequestBody VlanRequest req,
+                                              UriComponentsBuilder uriBuilder) {
+        VlanResponse vlan = service.criar(dominioId, req.numero(), req.nome(), req.descricao());
+        URI local = uriBuilder.path("/api/vlans/{id}").buildAndExpand(vlan.id()).toUri();
+        return ResponseEntity.created(local).body(vlan);
+    }
+
+    @PostMapping("/dominios/{dominioId}/vlans/aplicar-padrao")
+    public AplicacaoPadraoResponse aplicarPadrao(@PathVariable Long dominioId) {
+        return new AplicacaoPadraoResponse(service.aplicarPadrao(dominioId));
     }
 
     @GetMapping("/vlans/{id}")
     public VlanResponse buscar(@PathVariable Long id) {
-        return VlanResponse.de(service.buscarPorId(id));
+        return service.buscarResposta(id);
     }
 
     @PutMapping("/vlans/{id}")
     public VlanResponse atualizar(@PathVariable Long id, @Valid @RequestBody VlanRequest req) {
-        return VlanResponse.de(service.atualizar(id, req.numero(), req.nome(), req.descricao()));
+        return service.atualizar(id, req.numero(), req.nome(), req.descricao());
     }
 
     @DeleteMapping("/vlans/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void excluir(@PathVariable Long id) {
         service.excluir(id);
-    }
-
-    @PostMapping("/dominios/{dominioId}/vlans/aplicar-padrao")
-    public AplicacaoPadraoResponse aplicarPadrao(@PathVariable Long dominioId) {
-        return new AplicacaoPadraoResponse(service.aplicarPadrao(dominioId));
     }
 }
