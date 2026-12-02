@@ -20,7 +20,9 @@ import com.projeto.ipam.vrf.VrfService;
 @SpringBootTest(properties = {
         "DB_PASSWORD=nao-usada-nos-testes",
         "IPAM_DEV_USER=teste",
-        "IPAM_DEV_PASSWORD=senha-de-teste"
+        "IPAM_DEV_PASSWORD=senha-de-teste",
+        "IPAM_DEV_PERFIL=ADMINISTRACAO"
+
 })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -28,12 +30,18 @@ public abstract class TesteIntegracao {
 
     protected static final String USUARIO = "teste";
 
-    @Autowired protected JdbcTemplate jdbc;
-    @Autowired protected MockMvc mvc;
-    @Autowired protected VrfService vrfService;
-    @Autowired protected DominioService dominioService;
-    @Autowired protected SubRedeService subRedeService;
-    @Autowired protected EnderecoIpService enderecoIpService;
+    @Autowired
+    protected JdbcTemplate jdbc;
+    @Autowired
+    protected MockMvc mvc;
+    @Autowired
+    protected VrfService vrfService;
+    @Autowired
+    protected DominioService dominioService;
+    @Autowired
+    protected SubRedeService subRedeService;
+    @Autowired
+    protected EnderecoIpService enderecoIpService;
 
     // Cada teste começa com o banco vazio.
     @BeforeEach

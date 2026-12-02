@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.web.csrf.CsrfToken;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -32,8 +34,8 @@ public class AutenticacaoController {
 
     @PostMapping("/login")
     public UsuarioResponse entrar(@Valid @RequestBody LoginRequest req,
-                                  HttpServletRequest requisicao,
-                                  HttpServletResponse resposta) {
+            HttpServletRequest requisicao,
+            HttpServletResponse resposta) {
         // Lança AuthenticationException se usuário ou senha estiverem errados.
         Authentication autenticacao = gerenciador.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(req.usuario(), req.senha()));
@@ -47,11 +49,24 @@ public class AutenticacaoController {
         estrategia.setContext(contexto);
         repositorioDeContexto.saveContext(contexto, requisicao, resposta);
 
-        return new UsuarioResponse(autenticacao.getName());
+        return paraResposta(autenticacao);
     }
 
     @GetMapping("/sessao")
     public UsuarioResponse sessao(Authentication autenticacao) {
-        return new UsuarioResponse(autenticacao.getName());
+        return paraResposta(autenticacao);
+    }
+
+    // O token de CSRF da sessão atual, para o frontend enviar nas requisições que
+    // alteram dados.
+    @GetMapping("/csrf")
+    public TokenCsrfResponse csrf(CsrfToken token) {
+        return new TokenCsrfResponse(token.getHeaderName(), token.getToken());
+    }
+
+    private UsuarioResponse paraResposta(Authentication autenticacao) {
+        Perfil perfil = Perfil.maisAlto(autenticacao.getAuthorities())
+                .orElseThrow(() -> new AccessDeniedException("Usuário sem perfil de acesso ao IPAM"));
+        return new UsuarioResponse(autenticacao.getName(), perfil);
     }
 }

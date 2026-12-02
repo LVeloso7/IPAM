@@ -3,7 +3,11 @@ package com.projeto.ipam.seguranca;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
+import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -27,17 +31,37 @@ public class SegurancaConfig {
     @Bean
     public SecurityFilterChain filtroDeSeguranca(HttpSecurity http) throws Exception {
         http
-            // CSRF: será ativado com token na integração com o AD.
-            // Até lá, o cookie de sessão usa SameSite=Strict (ver application.yml).
-            .csrf(csrf -> csrf.disable())
+            .csrf(csrf -> csrf
+                    // O login não exige token (ver explicação na documentação do projeto).
+                    .ignoringRequestMatchers("/api/auth/login")
+                    // Credencial explícita no cabeçalho (scripts): o navegador não a envia sozinho.
+                    .ignoringRequestMatchers(requisicao ->
+                            requisicao.getHeader(HttpHeaders.AUTHORIZATION) != null))
+
+            // A matriz de perfis. A ordem importa: vale a primeira regra que corresponder.
             .authorizeHttpRequests(regras -> regras
                     .requestMatchers("/actuator/health", "/api/auth/login").permitAll()
+                    .requestMatchers("/api/auth/**").authenticated()
+
+                    // Leitura: qualquer consulta.
+                    .requestMatchers(HttpMethod.GET, "/api/**").hasRole("LEITURA")
+
+                    // Administração: a estrutura do endereçamento.
+                    .requestMatchers("/api/vrfs", "/api/vrfs/*").hasRole("ADMINISTRACAO")
+                    .requestMatchers("/api/dominios", "/api/dominios/*").hasRole("ADMINISTRACAO")
+                    .requestMatchers("/api/vlans-padrao", "/api/vlans-padrao/**").hasRole("ADMINISTRACAO")
+                    .requestMatchers(HttpMethod.DELETE, "/api/sub-redes/*").hasRole("ADMINISTRACAO")
+
+                    // Operação: as demais alterações (IPs, sub-redes, VLANs dos domínios).
+                    .requestMatchers("/api/**").hasRole("OPERACAO")
+
                     .anyRequest().authenticated())
-            // Basic continua disponível para scripts e testes pelo terminal.
+
+            // Basic continua disponível para scripts; com o Entra, ficará restrito ao desenvolvimento.
             .httpBasic(Customizer.withDefaults())
-            // 401 sem o cabeçalho WWW-Authenticate: o navegador não abre mais o pop-up.
             .exceptionHandling(excecoes -> excecoes
-                    .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                    .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
+                    .accessDeniedHandler(new NegacaoDeAcessoHandler()))
             .logout(saida -> saida
                     .logoutUrl("/api/auth/logout")
                     .logoutSuccessHandler((requisicao, resposta, autenticacao) ->
@@ -46,20 +70,30 @@ public class SegurancaConfig {
         return http.build();
     }
 
+    // Administração inclui Operação, que inclui Leitura.
+    @Bean
+    static RoleHierarchy hierarquiaDePerfis() {
+        return RoleHierarchyImpl.withDefaultRolePrefix()
+                .role(Perfil.ADMINISTRACAO.name()).implies(Perfil.OPERACAO.name())
+                .role(Perfil.OPERACAO.name()).implies(Perfil.LEITURA.name())
+                .build();
+    }
+
     @Bean
     public PasswordEncoder codificadorDeSenha() {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();
     }
 
-    // Usuário de desenvolvimento, com as mesmas credenciais do .env.
-    // Na integração com o AD, este é o único bean que será substituído.
+    // Usuário de desenvolvimento, com o perfil definido no .env (Administração por padrão).
     @Bean
     public UserDetailsService usuarios(@Value("${spring.security.user.name}") String nome,
                                        @Value("${spring.security.user.password}") String senha,
+                                       @Value("${IPAM_DEV_PERFIL:ADMINISTRACAO}") String perfil,
                                        PasswordEncoder codificador) {
+        Perfil perfilDoUsuario = Perfil.valueOf(perfil);
         return new InMemoryUserDetailsManager(User.withUsername(nome)
                 .password(codificador.encode(senha))
-                .roles("ADMIN")
+                .roles(perfilDoUsuario.name())
                 .build());
     }
 

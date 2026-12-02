@@ -1,4 +1,4 @@
 package com.projeto.ipam.seguranca;
 
-public record UsuarioResponse(String usuario) {
+public record UsuarioResponse(String usuario, Perfil perfil) {
 }
