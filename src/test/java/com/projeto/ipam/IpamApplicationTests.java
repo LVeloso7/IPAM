@@ -1,13 +1,11 @@
 package com.projeto.ipam;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
-class IpamApplicationTests {
+class IpamApplicationTests extends TesteIntegracao {
 
-	@Test
-	void contextLoads() {
-	}
-
+    @Test
+    void contextoSobe() {
+        // Se a aplicação inteira subir contra o banco do contêiner, o teste passa.
+    }
 }
