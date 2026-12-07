@@ -11,8 +11,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.projeto.ipam.dominio.DominioService;
 import com.projeto.ipam.ip.EnderecoIpResponse;
 import com.projeto.ipam.ip.EnderecoIpService;
+import com.projeto.ipam.seguranca.Perfil;
 import com.projeto.ipam.subrede.SubRedeResponse;
 import com.projeto.ipam.subrede.SubRedeService;
+import com.projeto.ipam.usuario.Usuario;
+import com.projeto.ipam.usuario.UsuarioRepository;
+import com.projeto.ipam.usuario.UsuarioService;
 import com.projeto.ipam.vrf.VrfService;
 
 // Base de todos os testes de integração: aplicação completa, banco real em contêiner
@@ -21,7 +25,7 @@ import com.projeto.ipam.vrf.VrfService;
         "DB_PASSWORD=nao-usada-nos-testes",
         "IPAM_DEV_USER=teste",
         "IPAM_DEV_PASSWORD=senha-de-teste",
-        "IPAM_DEV_PERFIL=ADMINISTRACAO"
+        "IPAM_ADMIN_INICIAL=teste"
 
 })
 @AutoConfigureMockMvc
@@ -42,14 +46,22 @@ public abstract class TesteIntegracao {
     protected SubRedeService subRedeService;
     @Autowired
     protected EnderecoIpService enderecoIpService;
+    @Autowired
+    protected UsuarioRepository usuarioRepository;
+    @Autowired
+    protected UsuarioService usuarioService;
 
     // Cada teste começa com o banco vazio.
     @BeforeEach
     void limparBanco() {
         jdbc.execute("""
-                TRUNCATE endereco_ip, sub_rede, vlan, vlan_padrao, dominio, vrf
+                TRUNCATE auditoria_acesso, usuario, endereco_ip, sub_rede, vlan, vlan_padrao, dominio, vrf
                 RESTART IDENTITY CASCADE
                 """);
+    }
+
+    protected Long usuario(String login, Perfil perfil) {
+        return usuarioRepository.save(new Usuario(login, perfil)).getId();
     }
 
     // Atalhos para montar os dados de cada cenário.
@@ -69,4 +81,5 @@ public abstract class TesteIntegracao {
     protected EnderecoIpResponse ip(Long vrfId, String endereco) {
         return enderecoIpService.criar(vrfId, endereco, null, null, null, null, null, null, USUARIO);
     }
+
 }

@@ -1,0 +1,192 @@
+package com.projeto.ipam.usuario;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.projeto.ipam.comum.ConflitoException;
+import com.projeto.ipam.comum.DadoInvalidoException;
+import com.projeto.ipam.comum.RecursoNaoEncontradoException;
+import com.projeto.ipam.comum.Textos;
+import com.projeto.ipam.seguranca.Perfil;
+
+@Service
+@Transactional(readOnly = true)
+public class UsuarioService {
+
+    private static final Logger log = LoggerFactory.getLogger(UsuarioService.class);
+    private static final String SISTEMA = "sistema";
+
+    private final UsuarioRepository repository;
+    private final RegistroAuditoriaRepository auditoriaRepository;
+    private final String administradorInicial;
+
+    public UsuarioService(UsuarioRepository repository,
+                          RegistroAuditoriaRepository auditoriaRepository,
+                          @Value("${IPAM_ADMIN_INICIAL:}") String administradorInicial) {
+        this.repository = repository;
+        this.auditoriaRepository = auditoriaRepository;
+        this.administradorInicial = normalizarLogin(administradorInicial);
+    }
+
+    // ---------------------------------------------------------------
+    // Usado a cada requisição autenticada
+    // ---------------------------------------------------------------
+
+    // O perfil vigente do usuário, criando o cadastro no primeiro acesso.
+    // Vazio quando o usuário está desativado.
+    @Transactional
+    public Optional<Perfil> perfilVigente(String loginAutenticado) {
+        String login = normalizarLogin(loginAutenticado);
+        Usuario usuario = obterOuRegistrar(login);
+
+        if (!usuario.isAtivo()) {
+            return Optional.empty();
+        }
+        promoverSeAdministradorInicial(usuario);
+        usuario.registrarAcesso(Instant.now());
+        return Optional.of(usuario.getPerfil());
+    }
+
+    // ---------------------------------------------------------------
+    // Consultas da tela de usuários
+    // ---------------------------------------------------------------
+
+    public List<UsuarioResponse> listar() {
+        return repository.findAllByOrderByLoginAsc().stream().map(UsuarioResponse::de).toList();
+    }
+
+    public List<RegistroAuditoriaResponse> listarAuditoria() {
+        return auditoriaRepository.findTop200ByOrderByOcorridoEmDescIdDesc().stream()
+                .map(RegistroAuditoriaResponse::de)
+                .toList();
+    }
+
+    // ---------------------------------------------------------------
+    // Alterações feitas por um administrador
+    // ---------------------------------------------------------------
+
+    @Transactional
+    public UsuarioResponse alterarPerfil(Long id, Perfil novo, String motivo, String autor) {
+        List<Usuario> administradores = repository.bloquearAdministradoresAtivos();
+        Usuario alvo = bloquear(id);
+
+        garantirQueNaoEOProprio(alvo, autor);
+        if (alvo.getPerfil() == novo) {
+            throw new DadoInvalidoException(alvo.getLogin() + " já tem o perfil " + novo.name());
+        }
+        if (alvo.isAtivo() && alvo.getPerfil() == Perfil.ADMINISTRACAO) {
+            garantirOutroAdministrador(alvo, administradores);
+        }
+
+        Perfil anterior = alvo.getPerfil();
+        alvo.alterarPerfil(novo);
+        auditar(autor, alvo.getLogin(), AcaoAuditoria.ALTERACAO_PERFIL, anterior.name(), novo.name(), motivo);
+        return UsuarioResponse.de(alvo);
+    }
+
+    @Transactional
+    public UsuarioResponse desativar(Long id, String motivo, String autor) {
+        List<Usuario> administradores = repository.bloquearAdministradoresAtivos();
+        Usuario alvo = bloquear(id);
+
+        garantirQueNaoEOProprio(alvo, autor);
+        if (!alvo.isAtivo()) {
+            throw new DadoInvalidoException(alvo.getLogin() + " já está desativado");
+        }
+        if (alvo.getPerfil() == Perfil.ADMINISTRACAO) {
+            garantirOutroAdministrador(alvo, administradores);
+        }
+
+        alvo.desativar();
+        auditar(autor, alvo.getLogin(), AcaoAuditoria.DESATIVACAO, "ATIVO", "INATIVO", motivo);
+        return UsuarioResponse.de(alvo);
+    }
+
+    @Transactional
+    public UsuarioResponse reativar(Long id, String motivo, String autor) {
+        Usuario alvo = bloquear(id);
+
+        garantirQueNaoEOProprio(alvo, autor);
+        if (alvo.isAtivo()) {
+            throw new DadoInvalidoException(alvo.getLogin() + " já está ativo");
+        }
+
+        alvo.reativar();
+        auditar(autor, alvo.getLogin(), AcaoAuditoria.REATIVACAO, "INATIVO", "ATIVO", motivo);
+        return UsuarioResponse.de(alvo);
+    }
+
+    // ---------------------------------------------------------------
+    // Regras
+    // ---------------------------------------------------------------
+
+    private void garantirQueNaoEOProprio(Usuario alvo, String autor) {
+        if (alvo.getLogin().equals(normalizarLogin(autor))) {
+            throw new ConflitoException("Você não pode alterar o seu próprio acesso. "
+                    + "Peça a outro administrador.");
+        }
+    }
+
+    private void garantirOutroAdministrador(Usuario alvo, List<Usuario> administradoresAtivos) {
+        boolean existeOutro = administradoresAtivos.stream()
+                .anyMatch(admin -> !admin.getId().equals(alvo.getId()));
+        if (!existeOutro) {
+            throw new ConflitoException(alvo.getLogin() + " é o único administrador ativo. "
+                    + "Promova outro usuário a Administração antes.");
+        }
+    }
+
+    private Usuario obterOuRegistrar(String login) {
+        return repository.findByLogin(login).orElseGet(() -> {
+            int criados = repository.inserirSeAusente(login, Perfil.LEITURA.name());
+            Usuario usuario = repository.findByLogin(login).orElseThrow();
+            if (criados == 1) {
+                auditar(SISTEMA, login, AcaoAuditoria.REGISTRO, null, Perfil.LEITURA.name(),
+                        "Primeiro acesso ao IPAM");
+            }
+            return usuario;
+        });
+    }
+
+    // Chave de emergência: só age quando não existe nenhum administrador ativo.
+    private void promoverSeAdministradorInicial(Usuario usuario) {
+        if (administradorInicial.isEmpty()
+                || !usuario.getLogin().equals(administradorInicial)
+                || usuario.getPerfil() == Perfil.ADMINISTRACAO
+                || repository.existsByPerfilAndAtivoTrue(Perfil.ADMINISTRACAO)) {
+            return;
+        }
+        Perfil anterior = usuario.getPerfil();
+        usuario.alterarPerfil(Perfil.ADMINISTRACAO);
+        auditar(SISTEMA, usuario.getLogin(), AcaoAuditoria.PROMOCAO_INICIAL, anterior.name(),
+                Perfil.ADMINISTRACAO.name(), "Nenhum administrador ativo; administrador inicial da configuração");
+        log.warn("Usuário {} promovido a administrador por não haver nenhum administrador ativo",
+                usuario.getLogin());
+    }
+
+    private void auditar(String autor, String alvo, AcaoAuditoria acao,
+                         String anterior, String novo, String motivo) {
+        auditoriaRepository.save(new RegistroAuditoria(
+                normalizarLogin(autor), alvo, acao, anterior, novo, Textos.normalizar(motivo)));
+        // O motivo fica fora do log: é texto livre, e não deve ir para onde pode ser mal interpretado.
+        log.info("AUDITORIA_ACESSO acao={} autor={} alvo={} anterior={} novo={}",
+                acao, normalizarLogin(autor), alvo, anterior, novo);
+    }
+
+    private Usuario bloquear(Long id) {
+        return repository.bloquearPorId(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário " + id + " não encontrado"));
+    }
+
+    private static String normalizarLogin(String login) {
+        return login == null ? "" : login.strip().toLowerCase(Locale.ROOT);
+    }
+}

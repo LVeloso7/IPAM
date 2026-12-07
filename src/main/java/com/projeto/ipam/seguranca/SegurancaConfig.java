@@ -1,5 +1,9 @@
 package com.projeto.ipam.seguranca;
 
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Stream;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,6 +25,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+
+import com.projeto.ipam.usuario.UsuarioService;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -29,7 +36,7 @@ import jakarta.servlet.http.HttpServletResponse;
 public class SegurancaConfig {
 
     @Bean
-    public SecurityFilterChain filtroDeSeguranca(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filtroDeSeguranca(HttpSecurity http, UsuarioService usuarioService) throws Exception {
         http
             .csrf(csrf -> csrf
                     // O login não exige token (ver explicação na documentação do projeto).
@@ -38,11 +45,15 @@ public class SegurancaConfig {
                     .ignoringRequestMatchers(requisicao ->
                             requisicao.getHeader(HttpHeaders.AUTHORIZATION) != null))
 
+            .addFilterBefore(new FiltroPerfilVigente(usuarioService), AuthorizationFilter.class)
+
             // A matriz de perfis. A ordem importa: vale a primeira regra que corresponder.
             .authorizeHttpRequests(regras -> regras
                     .requestMatchers("/actuator/health", "/api/auth/login").permitAll()
                     .requestMatchers("/api/auth/**").authenticated()
-
+                    
+                    // Gestão de usuários: só Administração, inclusive a consulta.
+                    .requestMatchers("/api/usuarios", "/api/usuarios/**").hasRole("ADMINISTRACAO")
                     // Leitura: qualquer consulta.
                     .requestMatchers(HttpMethod.GET, "/api/**").hasRole("LEITURA")
 
@@ -84,17 +95,22 @@ public class SegurancaConfig {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();
     }
 
-    // Usuário de desenvolvimento, com o perfil definido no .env (Administração por padrão).
+        // Usuários de desenvolvimento. O perfil vem do banco; aqui só se confirma a senha.
+    // IPAM_DEV_USUARIOS_EXTRAS permite testar a gestão de usuários com várias pessoas (só em desenvolvimento).
     @Bean
     public UserDetailsService usuarios(@Value("${spring.security.user.name}") String nome,
                                        @Value("${spring.security.user.password}") String senha,
-                                       @Value("${IPAM_DEV_PERFIL:ADMINISTRACAO}") String perfil,
+                                       @Value("${IPAM_DEV_USUARIOS_EXTRAS:}") String extras,
                                        PasswordEncoder codificador) {
-        Perfil perfilDoUsuario = Perfil.valueOf(perfil);
-        return new InMemoryUserDetailsManager(User.withUsername(nome)
-                .password(codificador.encode(senha))
-                .roles(perfilDoUsuario.name())
-                .build());
+        String senhaCodificada = codificador.encode(senha);
+        InMemoryUserDetailsManager gerenciador = new InMemoryUserDetailsManager();
+        Stream.concat(Stream.of(nome), Arrays.stream(extras.split(",")))
+                .map(String::strip)
+                .filter(login -> !login.isEmpty())
+                .distinct()
+                .forEach(login -> gerenciador.createUser(
+                        User.withUsername(login).password(senhaCodificada).authorities(List.of()).build()));
+        return gerenciador;
     }
 
     @Bean

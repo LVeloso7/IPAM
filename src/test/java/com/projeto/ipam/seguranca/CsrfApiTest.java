@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.projeto.ipam.TesteIntegracao;
 
@@ -25,30 +26,29 @@ class CsrfApiTest extends TesteIntegracao {
         corpo = """
                 {"dominioId": %d, "cidr": "10.0.5.0/24"}
                 """.formatted(dominio("Teste"));
+        usuario("operador", Perfil.OPERACAO);
     }
 
     @Test
-    @WithMockUser(roles = "OPERACAO")
     void alteracaoSemTokenERecusada() throws Exception {
-        mvc.perform(post("/api/vrfs/{vrfId}/sub-redes", vrf)
-                        .contentType(MediaType.APPLICATION_JSON).content(corpo))
+        mvc.perform(post("/api/vrfs/{vrfId}/sub-redes", vrf).with(user("operador"))
+                .contentType(MediaType.APPLICATION_JSON).content(corpo))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.codigo").value("CSRF"));
     }
 
     @Test
-    @WithMockUser(roles = "OPERACAO")
     void alteracaoComTokenEAceita() throws Exception {
-        mvc.perform(post("/api/vrfs/{vrfId}/sub-redes", vrf).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content(corpo))
+        mvc.perform(post("/api/vrfs/{vrfId}/sub-redes", vrf).with(user("operador")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(corpo))
                 .andExpect(status().isCreated());
     }
 
     @Test
     void scriptComCredencialExplicitaNaoPrecisaDeToken() throws Exception {
         mvc.perform(post("/api/vrfs/{vrfId}/sub-redes", vrf)
-                        .with(httpBasic("teste", "senha-de-teste"))
-                        .contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .with(httpBasic("teste", "senha-de-teste"))
+                .contentType(MediaType.APPLICATION_JSON).content(corpo))
                 .andExpect(status().isCreated());
     }
 

@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.authentication.DisabledException;
 
 @RestControllerAdvice
 public class TratadorGlobalDeErros extends ResponseEntityExceptionHandler {
@@ -81,5 +82,13 @@ public class TratadorGlobalDeErros extends ResponseEntityExceptionHandler {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
                 "Corpo da requisição inválido. Verifique o formato do JSON e os valores dos campos.");
         return ResponseEntity.status(status).headers(headers).body(problema);
+    }
+
+    @ExceptionHandler(DisabledException.class)
+    public ProblemDetail acessoDesativado(DisabledException ex) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN,
+                "Seu acesso ao IPAM está desativado. Procure um administrador do sistema.");
+        problema.setProperty("codigo", "DESATIVADO");
+        return problema;
     }
 }
