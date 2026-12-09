@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.projeto.ipam.comum.ConflitoException;
-import com.projeto.ipam.comum.DadoInvalidoException;
 import com.projeto.ipam.comum.EnderecoRede;
 import com.projeto.ipam.comum.RecursoNaoEncontradoException;
 import com.projeto.ipam.comum.Textos;
@@ -118,7 +117,7 @@ public class SubRedeService {
                                  String unidade, String descricao, String usuario) {
         String cidrNormalizado = EnderecoRede.normalizarCidr(cidr);
         Dominio dominio = dominioService.buscarPorId(dominioId);
-        Vlan vlan = resolverVlan(vlanId, dominio);
+        Vlan vlan = resolverVlan(vlanId);
         Vrf vrf = vrfService.bloquearParaAlteracao(vrfId);
 
         if (repository.existeNaVrf(vrfId, cidrNormalizado)) {
@@ -155,7 +154,7 @@ public class SubRedeService {
                                      String unidade, String descricao) {
         SubRede subRede = carregar(id);
         Dominio dominio = dominioService.buscarPorId(dominioId);
-        Vlan vlan = resolverVlan(vlanId, dominio);
+        Vlan vlan = resolverVlan(vlanId);
 
         subRede.atualizarDados(dominio, vlan,
                 Textos.normalizar(unidade), Textos.normalizar(descricao));
@@ -187,16 +186,13 @@ public class SubRedeService {
     }
 
     // A VLAN precisa pertencer ao mesmo dominio da sub-rede.
-    private Vlan resolverVlan(Long vlanId, Dominio dominio) {
+        private Vlan resolverVlan(Long vlanId) {
         if (vlanId == null) {
             return null;
         }
-        Vlan vlan = vlanService.buscarPorId(vlanId);
-        if (!vlan.getDominio().getId().equals(dominio.getId())) {
-            throw new DadoInvalidoException("A VLAN " + vlan.getNumero()
-                    + " pertence a outro domínio. Escolha uma VLAN do domínio '" + dominio.getNome() + "'");
-        }
-        return vlan;
+        // A VLAN pode pertencer a outro domínio (ex.: VLAN de trânsito compartilhada).
+        // A existência continua garantida pelo buscarPorId (404) e pela FK no banco.
+        return vlanService.buscarPorId(vlanId);
     }
 
     // Converte uma lista de sub-redes em respostas com ocupação, com duas consultas no total.
