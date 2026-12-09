@@ -2,11 +2,16 @@ package com.projeto.ipam;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.projeto.ipam.comum.RecursoNaoEncontradoException;
+import com.projeto.ipam.seguranca.Perfil;
 import com.projeto.ipam.subrede.SubRedeResponse;
 
 // Opção B: uma sub-rede pode usar a VLAN de outro domínio (ex.: VLAN de trânsito
@@ -47,7 +52,8 @@ class VlanCompartilhadaTest extends TesteIntegracao {
         subRedeComVlan(vrf, hostweb, "10.50.0.0/30", vlanTransito);
 
         // Vai direto ao banco, sem passar pelo Service: prova que a proteção é da
-        // fk_subrede_vlan, e não só de uma verificação em Java que poderia ser contornada.
+        // fk_subrede_vlan, e não só de uma verificação em Java que poderia ser
+        // contornada.
         assertThatThrownBy(() -> jdbc.update("DELETE FROM vlan WHERE id = ?", vlanTransito))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
@@ -62,4 +68,22 @@ class VlanCompartilhadaTest extends TesteIntegracao {
     private SubRedeResponse subRedeComVlan(Long vrfId, Long dominioId, String cidr, Long vlanId) {
         return subRedeService.criar(vrfId, dominioId, cidr, vlanId, null, null, USUARIO);
     }
+
+    @Test
+    void leitorListaTodasAsVlansComODominioDeCada() throws Exception {
+        usuario("leitor", Perfil.LEITURA);
+        Long comercial = dominio("COMERCIAL");
+        Long hostweb = dominio("HOSTWEB");
+        vlan(hostweb, 5, "SERVIDORES");
+        vlan(comercial, 110, "VPN_TRANSITO");
+
+        mvc.perform(get("/api/vlans").with(user("leitor")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                // Ordenadas por domínio: COMERCIAL vem antes de HOSTWEB.
+                .andExpect(jsonPath("$[0].dominioNome").value("COMERCIAL"))
+                .andExpect(jsonPath("$[0].numero").value(110))
+                .andExpect(jsonPath("$[1].dominioNome").value("HOSTWEB"));
+    }
+
 }

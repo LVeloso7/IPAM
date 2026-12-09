@@ -26,10 +26,10 @@ public class VlanService {
     private final AplicadorVlanPadrao aplicadorVlanPadrao;
 
     public VlanService(VlanRepository repository,
-                       VlanPadraoRepository padraoRepository,
-                       DominioService dominioService,
-                       SubRedeRepository subRedeRepository,
-                       AplicadorVlanPadrao aplicadorVlanPadrao) {
+            VlanPadraoRepository padraoRepository,
+            DominioService dominioService,
+            SubRedeRepository subRedeRepository,
+            AplicadorVlanPadrao aplicadorVlanPadrao) {
         this.repository = repository;
         this.padraoRepository = padraoRepository;
         this.dominioService = dominioService;
@@ -99,11 +99,17 @@ public class VlanService {
         return aplicadorVlanPadrao.aplicar(dominio);
     }
 
+    @Transactional(readOnly = true)
+    public List<VlanResumoResponse> listarTodas() {
+        return repository.listarTodasComDominio().stream().map(VlanResumoResponse::de).toList();
+    }
+
     // ---------------------------------------------------------------
     // Auxiliares
     // ---------------------------------------------------------------
 
-    // Calcula a situação de cada VLAN em relação ao catálogo e conta suas sub-redes,
+    // Calcula a situação de cada VLAN em relação ao catálogo e conta suas
+    // sub-redes,
     // com duas consultas no total.
     private List<VlanResponse> paraRespostas(List<Vlan> vlans) {
         if (vlans.isEmpty()) {

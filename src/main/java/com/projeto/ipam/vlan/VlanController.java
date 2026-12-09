@@ -28,6 +28,11 @@ public class VlanController {
         this.service = service;
     }
 
+    @GetMapping("/vlans")
+    public List<VlanResumoResponse> listarTodas() {
+        return service.listarTodas();
+    }
+
     @GetMapping("/dominios/{dominioId}/vlans")
     public List<VlanResponse> listarPorDominio(@PathVariable Long dominioId) {
         return service.listarPorDominio(dominioId);
@@ -35,8 +40,8 @@ public class VlanController {
 
     @PostMapping("/dominios/{dominioId}/vlans")
     public ResponseEntity<VlanResponse> criar(@PathVariable Long dominioId,
-                                              @Valid @RequestBody VlanRequest req,
-                                              UriComponentsBuilder uriBuilder) {
+            @Valid @RequestBody VlanRequest req,
+            UriComponentsBuilder uriBuilder) {
         VlanResponse vlan = service.criar(dominioId, req.numero(), req.nome(), req.descricao());
         URI local = uriBuilder.path("/api/vlans/{id}").buildAndExpand(vlan.id()).toUri();
         return ResponseEntity.created(local).body(vlan);
@@ -62,4 +67,5 @@ public class VlanController {
     public void excluir(@PathVariable Long id) {
         service.excluir(id);
     }
+
 }
