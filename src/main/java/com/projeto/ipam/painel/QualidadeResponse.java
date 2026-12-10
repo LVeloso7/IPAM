@@ -6,5 +6,6 @@ public record QualidadeResponse(
         long subRedesSemGateway,
         long ipsSemHostname,
         long ipsSemResponsavel,
-        long ipsParaRevisar) {
+        long ipsParaRevisar,
+        long subRedesSemIps) {
 }

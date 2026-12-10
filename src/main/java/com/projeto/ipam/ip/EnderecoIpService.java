@@ -2,6 +2,9 @@ package com.projeto.ipam.ip;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,8 +27,8 @@ public class EnderecoIpService {
     private final VrfService vrfService;
 
     public EnderecoIpService(EnderecoIpRepository repository,
-                             SubRedeRepository subRedeRepository,
-                             VrfService vrfService) {
+            SubRedeRepository subRedeRepository,
+            VrfService vrfService) {
         this.repository = repository;
         this.subRedeRepository = subRedeRepository;
         this.vrfService = vrfService;
@@ -63,7 +66,8 @@ public class EnderecoIpService {
                 .toList();
     }
 
-    // IPs com exatamente este hostname, para avisar sobre repetição antes de salvar.
+    // IPs com exatamente este hostname, para avisar sobre repetição antes de
+    // salvar.
     public List<EnderecoIpResponse> buscarMesmoHostname(String hostname, Long ignorarId) {
         String normalizado = normalizarHostname(hostname);
         if (normalizado == null) {
@@ -108,8 +112,8 @@ public class EnderecoIpService {
 
     @Transactional
     public EnderecoIpResponse criar(Long vrfId, String endereco, String hostname, String mac,
-                                    StatusIp status, Boolean gateway, String responsavel,
-                                    String descricao, String usuario) {
+            StatusIp status, Boolean gateway, String responsavel,
+            String descricao, String usuario) {
         String ip = EnderecoRede.normalizarIp(endereco);
         String macNormalizado = EnderecoRede.normalizarMac(mac);
         vrfService.bloquearParaAlteracao(vrfId);
@@ -140,8 +144,8 @@ public class EnderecoIpService {
 
     @Transactional
     public EnderecoIpResponse atualizar(Long id, String hostname, String mac, StatusIp status,
-                                        Boolean gateway, String responsavel, String descricao,
-                                        String usuario) {
+            Boolean gateway, String responsavel, String descricao,
+            String usuario) {
         EnderecoIp ip = carregar(id);
 
         boolean ehGateway = Boolean.TRUE.equals(gateway);
@@ -190,5 +194,15 @@ public class EnderecoIpService {
     private String normalizarHostname(String hostname) {
         String limpo = Textos.normalizar(hostname);
         return limpo == null ? null : limpo.toLowerCase(Locale.ROOT);
+    }
+
+    // Mantém a ordem dos ids recebidos.
+    public List<EnderecoIpResponse> listarPorIds(List<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, EnderecoIp> porId = repository.buscarComSubRedeEVrf(ids).stream()
+                .collect(Collectors.toMap(EnderecoIp::getId, ip -> ip));
+        return ids.stream().map(porId::get).filter(Objects::nonNull).map(EnderecoIpResponse::de).toList();
     }
 }

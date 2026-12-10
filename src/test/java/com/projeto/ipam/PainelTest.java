@@ -51,7 +51,7 @@ class PainelTest extends TesteIntegracao {
                 .andExpect(jsonPath("$[1].ocupacao.ocupados").value("2"))
                 .andExpect(jsonPath("$[1].ocupacao.total").value("128"))
                 .andExpect(jsonPath("$[2].nome").value("C"))
-                .andExpect(jsonPath("$[2].subRedes").value(0))
+                .andExpect(jsonPath("$[2].subRedes").value(1))
                 .andExpect(jsonPath("$[2].ocupacao.total").value("0"))
                 .andExpect(jsonPath("$[2].ocupacao.percentual").value(0.0))
                 .andExpect(jsonPath("$[2].subRedes").value(1));

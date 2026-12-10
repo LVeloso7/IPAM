@@ -15,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.projeto.ipam.comum.EnderecoRede;
 import com.projeto.ipam.dominio.DominioRepository;
 import com.projeto.ipam.ip.EnderecoIpRepository;
+import com.projeto.ipam.pendencia.PendenciaService;
+import com.projeto.ipam.pendencia.TipoPendencia;
 import com.projeto.ipam.subrede.OcupacaoResponse;
 import com.projeto.ipam.subrede.SubRede;
 import com.projeto.ipam.subrede.SubRedeRepository;
@@ -33,11 +35,12 @@ public class PainelService {
     private final EnderecoIpRepository enderecoIpRepository;
     private final SubRedeService subRedeService;
     private final JdbcTemplate jdbc;
+    private final PendenciaService pendencias;
 
     public PainelService(VrfRepository vrfRepository, DominioRepository dominioRepository,
-                         SubRedeRepository subRedeRepository, VlanRepository vlanRepository,
-                         EnderecoIpRepository enderecoIpRepository, SubRedeService subRedeService,
-                         JdbcTemplate jdbc) {
+            SubRedeRepository subRedeRepository, VlanRepository vlanRepository,
+            EnderecoIpRepository enderecoIpRepository, SubRedeService subRedeService,
+            JdbcTemplate jdbc, PendenciaService pendencias) {
         this.vrfRepository = vrfRepository;
         this.dominioRepository = dominioRepository;
         this.subRedeRepository = subRedeRepository;
@@ -45,6 +48,7 @@ public class PainelService {
         this.enderecoIpRepository = enderecoIpRepository;
         this.subRedeService = subRedeService;
         this.jdbc = jdbc;
+        this.pendencias = pendencias;
     }
 
     public ResumoResponse resumo() {
@@ -107,28 +111,15 @@ public class PainelService {
                 .toList();
     }
 
+    // Mesmas regras da página de pendências: o número clicado é o total da lista.
     public QualidadeResponse qualidade() {
-        // Links ponto a ponto (/30, /31) e hosts (/32, /127, /128) não têm gateway:
-        // ficam fora da contagem de "sem gateway".
-        return jdbc.queryForObject("""
-                SELECT
-                  (SELECT COUNT(*) FROM sub_rede WHERE vlan_id IS NULL) AS sem_vlan,
-                  (SELECT COUNT(*) FROM sub_rede s
-                    WHERE ((family(s.cidr) = 4 AND masklen(s.cidr) < 30)
-                        OR (family(s.cidr) = 6 AND masklen(s.cidr) < 127))
-                      AND NOT EXISTS (SELECT 1 FROM endereco_ip i
-                                      WHERE i.sub_rede_id = s.id AND i.gateway)) AS sem_gateway,
-                  (SELECT COUNT(*) FROM endereco_ip WHERE hostname IS NULL) AS sem_hostname,
-                  (SELECT COUNT(*) FROM endereco_ip WHERE responsavel IS NULL) AS sem_responsavel,
-                  (SELECT COUNT(*) FROM endereco_ip
-                    WHERE descricao LIKE '%Identificação no phpIPAM:%') AS para_revisar
-                """,
-                (rs, n) -> new QualidadeResponse(
-                        rs.getLong("sem_vlan"),
-                        rs.getLong("sem_gateway"),
-                        rs.getLong("sem_hostname"),
-                        rs.getLong("sem_responsavel"),
-                        rs.getLong("para_revisar")));
+        return new QualidadeResponse(
+                pendencias.contar(TipoPendencia.SUB_REDES_SEM_VLAN),
+                pendencias.contar(TipoPendencia.SUB_REDES_SEM_GATEWAY),
+                pendencias.contar(TipoPendencia.IPS_SEM_HOSTNAME),
+                pendencias.contar(TipoPendencia.IPS_SEM_RESPONSAVEL),
+                pendencias.contar(TipoPendencia.IPS_PARA_REVISAR),
+                pendencias.contar(TipoPendencia.SUB_REDES_SEM_IPS));
     }
 
     // Mesmo formato do restante do sistema: percentual de 0 a 100.

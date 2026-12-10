@@ -3,6 +3,7 @@ package com.projeto.ipam.subrede;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -65,6 +66,14 @@ public class SubRedeService {
     public List<SubRedeResponse> listarFilhas(Long id) {
         carregar(id);
         return paraRespostas(repository.listarFilhas(id));
+    }
+
+    // Mantém a ordem dos ids recebidos (a ordem da consulta que os escolheu).
+    @Transactional(readOnly = true)
+    public List<SubRedeResponse> listarPorIds(List<Long> ids) {
+        Map<Long, SubRede> porId = repository.findAllById(ids).stream()
+                .collect(Collectors.toMap(SubRede::getId, s -> s));
+        return paraRespostas(ids.stream().map(porId::get).filter(Objects::nonNull).toList());
     }
 
     public SubRedeResponse buscarPorId(Long id) {
