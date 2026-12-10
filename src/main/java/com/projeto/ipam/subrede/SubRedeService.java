@@ -32,10 +32,10 @@ public class SubRedeService {
     private final VlanService vlanService;
 
     public SubRedeService(SubRedeRepository repository,
-                          EnderecoIpRepository ipRepository,
-                          VrfService vrfService,
-                          DominioService dominioService,
-                          VlanService vlanService) {
+            EnderecoIpRepository ipRepository,
+            VrfService vrfService,
+            DominioService dominioService,
+            VlanService vlanService) {
         this.repository = repository;
         this.ipRepository = ipRepository;
         this.vrfService = vrfService;
@@ -114,7 +114,7 @@ public class SubRedeService {
 
     @Transactional
     public SubRedeResponse criar(Long vrfId, Long dominioId, String cidr, Long vlanId,
-                                 String unidade, String descricao, String usuario) {
+            String unidade, String descricao, String usuario) {
         String cidrNormalizado = EnderecoRede.normalizarCidr(cidr);
         Dominio dominio = dominioService.buscarPorId(dominioId);
         Vlan vlan = resolverVlan(vlanId);
@@ -151,7 +151,7 @@ public class SubRedeService {
 
     @Transactional
     public SubRedeResponse atualizar(Long id, Long dominioId, Long vlanId,
-                                     String unidade, String descricao) {
+            String unidade, String descricao) {
         SubRede subRede = carregar(id);
         Dominio dominio = dominioService.buscarPorId(dominioId);
         Vlan vlan = resolverVlan(vlanId);
@@ -186,7 +186,7 @@ public class SubRedeService {
     }
 
     // A VLAN precisa pertencer ao mesmo dominio da sub-rede.
-        private Vlan resolverVlan(Long vlanId) {
+    private Vlan resolverVlan(Long vlanId) {
         if (vlanId == null) {
             return null;
         }
@@ -195,10 +195,13 @@ public class SubRedeService {
         return vlanService.buscarPorId(vlanId);
     }
 
-    // Converte uma lista de sub-redes em respostas com ocupação, com duas consultas no total.
-    private List<SubRedeResponse> paraRespostas(List<SubRede> subRedes) {
+    // Ocupação de cada sub-rede da lista, calculada em lote: duas consultas para a
+    // lista inteira (IPs por sub-rede e filhas de cada uma), sem N+1.
+    // Pública para o painel reaproveitar exatamente a mesma regra das telas.
+    @Transactional(readOnly = true)
+    public Map<Long, EnderecoRede.Ocupacao> calcularOcupacoes(List<SubRede> subRedes) {
         if (subRedes.isEmpty()) {
-            return List.of();
+            return Map.of();
         }
         List<Long> ids = subRedes.stream().map(SubRede::getId).toList();
 
@@ -212,11 +215,18 @@ public class SubRedeService {
                         FilhaResumo::getPaiId,
                         Collectors.mapping(FilhaResumo::getCidr, Collectors.toList())));
 
-        return subRedes.stream()
-                .map(s -> SubRedeResponse.de(s, EnderecoRede.calcularOcupacao(
+        return subRedes.stream().collect(Collectors.toMap(
+                SubRede::getId,
+                s -> EnderecoRede.calcularOcupacao(
                         s.getCidr(),
                         filhasPorPai.getOrDefault(s.getId(), List.of()),
-                        ipsPorSubRede.getOrDefault(s.getId(), 0L))))
+                        ipsPorSubRede.getOrDefault(s.getId(), 0L))));
+    }
+
+    private List<SubRedeResponse> paraRespostas(List<SubRede> subRedes) {
+        Map<Long, EnderecoRede.Ocupacao> ocupacoes = calcularOcupacoes(subRedes);
+        return subRedes.stream()
+                .map(s -> SubRedeResponse.de(s, ocupacoes.get(s.getId())))
                 .toList();
     }
 
