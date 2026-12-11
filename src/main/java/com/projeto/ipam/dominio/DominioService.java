@@ -1,6 +1,8 @@
 package com.projeto.ipam.dominio;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -12,6 +14,9 @@ import com.projeto.ipam.comum.Textos;
 import com.projeto.ipam.subrede.SubRedeRepository;
 import com.projeto.ipam.vlan.VlanRepository;
 import com.projeto.ipam.vlan.AplicadorVlanPadrao;
+import com.projeto.ipam.vlan.Vlan;
+import com.projeto.ipam.exclusao.AuditoriaExclusaoService;
+import com.projeto.ipam.exclusao.TipoExclusao;
 
 @Service
 @Transactional(readOnly = true)
@@ -21,13 +26,15 @@ public class DominioService {
     private final SubRedeRepository subRedeRepository;
     private final VlanRepository vlanRepository;
     private final AplicadorVlanPadrao aplicadorVlanPadrao;
+    private final AuditoriaExclusaoService auditoriaExclusao;
 
     public DominioService(DominioRepository repository, SubRedeRepository subRedeRepository,
-            VlanRepository vlanRepository, AplicadorVlanPadrao aplicadorVlanPadrao) {
+            VlanRepository vlanRepository, AplicadorVlanPadrao aplicadorVlanPadrao, AuditoriaExclusaoService auditoriaExclusao) {
         this.repository = repository;
         this.subRedeRepository = subRedeRepository;
         this.vlanRepository = vlanRepository;
         this.aplicadorVlanPadrao = aplicadorVlanPadrao;
+        this.auditoriaExclusao = auditoriaExclusao;
     }
 
     public List<Dominio> listar() {
@@ -61,17 +68,61 @@ public class DominioService {
         return dominio;
     }
 
-    @Transactional
-    public void excluir(Long id) {
+        public PreviaExclusaoDominio previaExclusao(Long id) {
         Dominio dominio = buscarPorId(id);
-        if (subRedeRepository.existsByDominioId(id)) {
-            throw new ConflitoException("O domínio '" + dominio.getNome()
-                    + "' possui sub-redes e não pode ser excluído");
+        long subRedes = subRedeRepository.countByDominioId(id);
+        List<String> emUso = vlanRepository.listarUsadasPorOutrosDominios(id).stream()
+                .map(v -> v.getNumero() + " (" + v.getNome() + "), usada por "
+                        + v.getCidr() + " em " + v.getDominioUsuario())
+                .toList();
+        List<String> vlans = vlanRepository.findByDominioIdOrderByNumeroAsc(id).stream()
+                .map(v -> v.getNumero() + " (" + v.getNome() + ")")
+                .toList();
+        String bloqueio = bloqueio(dominio, subRedes, emUso);
+        return new PreviaExclusaoDominio(dominio.getNome(), subRedes, vlans, emUso, bloqueio == null, bloqueio);
+    }
+
+    @Transactional
+    public void excluir(Long id, String autor, String motivo) {
+        Dominio dominio = buscarPorId(id);
+        long subRedes = subRedeRepository.countByDominioId(id);
+        List<String> emUso = vlanRepository.listarUsadasPorOutrosDominios(id).stream()
+                .map(v -> v.getNumero() + " (" + v.getNome() + ")")
+                .distinct()
+                .toList();
+        String bloqueio = bloqueio(dominio, subRedes, emUso);
+        if (bloqueio != null) {
+            throw new ConflitoException(bloqueio);
         }
-        if (vlanRepository.existsByDominioId(id)) {
-            throw new ConflitoException("O domínio '" + dominio.getNome()
-                    + "' possui VLANs e não pode ser excluído");
+
+        List<Vlan> vlans = vlanRepository.findByDominioIdOrderByNumeroAsc(id);
+        List<String> detalhes = new ArrayList<>();
+        if (dominio.getDescricao() != null) {
+            detalhes.add("Descrição: " + dominio.getDescricao());
         }
+        detalhes.add(vlans.isEmpty()
+                ? "Nenhuma VLAN"
+                : vlans.size() + " VLAN(s) excluída(s) junto: " + vlans.stream()
+                        .map(v -> v.getNumero() + " (" + v.getNome() + ")")
+                        .collect(Collectors.joining(", ")));
+
+        // As VLANs saem antes: a FK vlan.dominio_id impediria apagar o domínio.
+        vlanRepository.deleteAll(vlans);
+        vlanRepository.flush();
         repository.delete(dominio);
+        auditoriaExclusao.registrar(autor, TipoExclusao.DOMINIO, dominio.getNome(),
+                String.join("\n", detalhes), motivo);
+    }
+
+    private static String bloqueio(Dominio dominio, long subRedes, List<String> vlansEmUso) {
+        if (subRedes > 0) {
+            return "O domínio '" + dominio.getNome() + "' possui " + subRedes
+                    + " sub-rede(s). Exclua ou mova as sub-redes antes de excluir o domínio.";
+        }
+        if (!vlansEmUso.isEmpty()) {
+            return "VLANs deste domínio são usadas por sub-redes de outros domínios. "
+                    + "Troque a VLAN dessas sub-redes antes de excluir o domínio.";
+        }
+        return null;
     }
 }

@@ -1,5 +1,6 @@
 package com.projeto.ipam.subrede;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,8 @@ import com.projeto.ipam.vlan.Vlan;
 import com.projeto.ipam.vlan.VlanService;
 import com.projeto.ipam.vrf.Vrf;
 import com.projeto.ipam.vrf.VrfService;
+import com.projeto.ipam.exclusao.AuditoriaExclusaoService;
+import com.projeto.ipam.exclusao.TipoExclusao;
 
 @Service
 @Transactional(readOnly = true)
@@ -31,17 +34,20 @@ public class SubRedeService {
     private final VrfService vrfService;
     private final DominioService dominioService;
     private final VlanService vlanService;
+    private final AuditoriaExclusaoService auditoriaExclusao;
 
     public SubRedeService(SubRedeRepository repository,
             EnderecoIpRepository ipRepository,
             VrfService vrfService,
             DominioService dominioService,
-            VlanService vlanService) {
+            VlanService vlanService,
+            AuditoriaExclusaoService auditoriaExclusao) {
         this.repository = repository;
         this.ipRepository = ipRepository;
         this.vrfService = vrfService;
         this.dominioService = dominioService;
         this.vlanService = vlanService;
+        this.auditoriaExclusao = auditoriaExclusao;
     }
 
     // ---------------------------------------------------------------
@@ -170,18 +176,63 @@ public class SubRedeService {
         return paraResposta(subRede);
     }
 
+    @Transactional(readOnly = true)
+    public PreviaExclusaoSubRede previaExclusao(Long id) {
+        SubRede s = carregar(id);
+        long ips = ipRepository.countBySubRedeId(id);
+        return new PreviaExclusaoSubRede(
+                s.getCidr(),
+                ips,
+                repository.countByPaiId(id),
+                s.getPai() != null ? s.getPai().getCidr() : null,
+                ips == 0,
+                ips == 0 ? null : bloqueioPorIps(s, ips));
+    }
+
     @Transactional
-    public void excluir(Long id) {
+    public void excluir(Long id, String autor, String motivo) {
         SubRede subRede = carregar(id);
         vrfService.bloquearParaAlteracao(subRede.getVrf().getId());
 
-        if (ipRepository.existsBySubRedeId(id)) {
-            throw new ConflitoException("A sub-rede " + subRede.getCidr()
-                    + " possui endereços IP cadastrados e não pode ser excluída");
+        long ips = ipRepository.countBySubRedeId(id);
+        if (ips > 0) {
+            throw new ConflitoException(bloqueioPorIps(subRede, ips));
         }
+
+        // A fotografia é montada ANTES: o promoverFilhas limpa o contexto do Hibernate.
+        String cidr = subRede.getCidr();
+        String detalhes = detalhesParaAuditoria(subRede);
 
         repository.promoverFilhas(id);
         repository.deleteById(id);
+        auditoriaExclusao.registrar(autor, TipoExclusao.SUB_REDE, cidr, detalhes, motivo);
+    }
+
+    private static String bloqueioPorIps(SubRede s, long ips) {
+        return "A sub-rede " + s.getCidr() + " possui " + ips
+                + (ips == 1 ? " endereço IP cadastrado" : " endereços IP cadastrados")
+                + ". Exclua ou mova os IPs antes de excluir a sub-rede.";
+    }
+
+    private String detalhesParaAuditoria(SubRede s) {
+        List<String> partes = new ArrayList<>();
+        partes.add("Domínio: " + s.getDominio().getNome());
+        partes.add("VRF: " + s.getVrf().getNome());
+        if (s.getVlan() != null) {
+            partes.add("VLAN: " + s.getVlan().getNumero() + " (" + s.getVlan().getNome() + ")");
+        }
+        if (s.getUnidade() != null) {
+            partes.add("Unidade: " + s.getUnidade());
+        }
+        if (s.getDescricao() != null) {
+            partes.add("Descrição: " + s.getDescricao());
+        }
+        long filhas = repository.countByPaiId(s.getId());
+        if (filhas > 0) {
+            partes.add(filhas + " sub-rede(s) contida(s) passaram para "
+                    + (s.getPai() != null ? s.getPai().getCidr() : "o topo da hierarquia"));
+        }
+        return String.join("\n", partes);
     }
 
     // ---------------------------------------------------------------

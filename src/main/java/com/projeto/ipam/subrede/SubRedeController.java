@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.List;
 
 import com.projeto.ipam.comum.DadoInvalidoException;
+import com.projeto.ipam.comum.ExclusaoRequest;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -44,11 +45,11 @@ public class SubRedeController {
 
     @PostMapping("/vrfs/{vrfId}/sub-redes")
     public ResponseEntity<SubRedeResponse> criar(@PathVariable Long vrfId,
-                                                 @Valid @RequestBody SubRedeCriacaoRequest req,
-                                                 Authentication autenticacao,
-                                                 UriComponentsBuilder uriBuilder) {
-        SubRedeResponse criada = service.criar(vrfId, req.dominioId(), req.cidr(), 
-        req.vlanId(), req.unidade(), req.descricao(), autenticacao.getName());
+            @Valid @RequestBody SubRedeCriacaoRequest req,
+            Authentication autenticacao,
+            UriComponentsBuilder uriBuilder) {
+        SubRedeResponse criada = service.criar(vrfId, req.dominioId(), req.cidr(),
+                req.vlanId(), req.unidade(), req.descricao(), autenticacao.getName());
 
         URI local = uriBuilder.path("/api/sub-redes/{id}")
                 .buildAndExpand(criada.id()).toUri();
@@ -81,14 +82,21 @@ public class SubRedeController {
 
     @PutMapping("/sub-redes/{id}")
     public SubRedeResponse atualizar(@PathVariable Long id,
-                                     @Valid @RequestBody SubRedeAtualizacaoRequest req) {
+            @Valid @RequestBody SubRedeAtualizacaoRequest req) {
         return service.atualizar(id, req.dominioId(), req.vlanId(), req.unidade(), req.descricao());
+    }
+
+    @GetMapping("/sub-redes/{id}/exclusao")
+    public PreviaExclusaoSubRede previaExclusao(@PathVariable Long id) {
+        return service.previaExclusao(id);
     }
 
     @DeleteMapping("/sub-redes/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void excluir(@PathVariable Long id) {
-        service.excluir(id);
+    public void excluir(@PathVariable Long id,
+            @Valid @RequestBody(required = false) ExclusaoRequest req,
+            Authentication autenticacao) {
+        service.excluir(id, autenticacao.getName(), req != null ? req.motivo() : null);
     }
 
     @GetMapping("/vlans/{vlanId}/sub-redes")

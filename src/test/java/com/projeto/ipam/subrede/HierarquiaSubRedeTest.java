@@ -33,12 +33,12 @@ class HierarquiaSubRedeTest extends TesteIntegracao {
         assertThat(subRedeService.buscarPorId(r26.id()).paiId()).isEqualTo(r24.id());
     }
 
-    @Test
+        @Test
     void promoveAsFilhasAoExcluirOPai() {
         SubRedeResponse r16 = subRede(vrf, dominio, "10.0.0.0/16");
         SubRedeResponse r24 = subRede(vrf, dominio, "10.0.5.0/24");
 
-        subRedeService.excluir(r16.id());
+        subRedeService.excluir(r16.id(), USUARIO, null);
 
         assertThat(subRedeService.buscarPorId(r24.id()).paiId()).isNull();
     }
@@ -81,7 +81,7 @@ class HierarquiaSubRedeTest extends TesteIntegracao {
         SubRedeResponse r24 = subRede(vrf, dominio, "10.0.5.0/24");
         ip(vrf, "10.0.5.10");
 
-        assertThatThrownBy(() -> subRedeService.excluir(r24.id()))
+        assertThatThrownBy(() -> subRedeService.excluir(r24.id(), USUARIO, null))
                 .isInstanceOf(ConflitoException.class);
     }
 }

@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.security.core.Authentication;
+
+import com.projeto.ipam.comum.ExclusaoRequest;
 
 import jakarta.validation.Valid;
 
@@ -40,7 +43,7 @@ public class DominioController {
 
     @PostMapping
     public ResponseEntity<DominioResponse> criar(@Valid @RequestBody DominioRequest req,
-                                               UriComponentsBuilder uriBuilder) {
+            UriComponentsBuilder uriBuilder) {
         Dominio dominio = service.criar(req.nome(), req.descricao());
         URI local = uriBuilder.path("/api/dominios/{id}").buildAndExpand(dominio.getId()).toUri();
         return ResponseEntity.created(local).body(DominioResponse.de(dominio));
@@ -51,9 +54,16 @@ public class DominioController {
         return DominioResponse.de(service.atualizar(id, req.nome(), req.descricao()));
     }
 
+    @GetMapping("/{id}/exclusao")
+    public PreviaExclusaoDominio previaExclusao(@PathVariable Long id) {
+        return service.previaExclusao(id);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void excluir(@PathVariable Long id) {
-        service.excluir(id);
+    public void excluir(@PathVariable Long id,
+            @Valid @RequestBody(required = false) ExclusaoRequest req,
+            Authentication autenticacao) {
+        service.excluir(id, autenticacao.getName(), req != null ? req.motivo() : null);
     }
 }
