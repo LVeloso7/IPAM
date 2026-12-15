@@ -36,10 +36,10 @@ class PendenciaTest extends TesteIntegracao {
         vrf = vrf("Global");
         a = dominio("A");
         Long b = dominio("B");
-        subRede(vrf, a, "10.0.0.0/16");   // mãe: sem IPs diretos, mas a filha tem
-        subRede(vrf, a, "10.0.1.0/24");   // filha com IPs e gateway
-        subRede(vrf, a, "10.0.2.0/24");   // vazia
-        subRede(vrf, b, "10.9.0.0/30");   // link: fica fora de "sem gateway"
+        subRede(vrf, a, "10.0.0.0/16"); // mãe: sem IPs diretos, mas a filha tem
+        subRede(vrf, a, "10.0.1.0/24"); // filha com IPs e gateway
+        subRede(vrf, a, "10.0.2.0/24"); // vazia
+        subRede(vrf, b, "10.9.0.0/30"); // link: fica fora de "sem gateway"
         ip(vrf, "10.0.1.1");
         ip(vrf, "10.0.1.2");
         jdbc.update("""
@@ -57,7 +57,10 @@ class PendenciaTest extends TesteIntegracao {
                 TipoPendencia.SUB_REDES_SEM_IPS, QualidadeResponse::subRedesSemIps,
                 TipoPendencia.IPS_SEM_HOSTNAME, QualidadeResponse::ipsSemHostname,
                 TipoPendencia.IPS_SEM_RESPONSAVEL, QualidadeResponse::ipsSemResponsavel,
-                TipoPendencia.IPS_PARA_REVISAR, QualidadeResponse::ipsParaRevisar);
+                TipoPendencia.IPS_PARA_REVISAR, QualidadeResponse::ipsParaRevisar,
+                TipoPendencia.IPS_NUNCA_VISTOS, QualidadeResponse::ipsNuncaVistos,
+                TipoPendencia.IPS_SEM_ATIVIDADE, QualidadeResponse::ipsSemAtividade,
+                TipoPendencia.IPS_ATIVOS_NAO_CADASTRADOS, QualidadeResponse::ipsAtivosNaoCadastrados);
 
         // Cobre todos os tipos: um tipo novo sem campo no painel faz o teste falhar.
         assertThat(campos.keySet()).containsExactlyInAnyOrder(TipoPendencia.values());
@@ -77,16 +80,17 @@ class PendenciaTest extends TesteIntegracao {
                 .andExpect(jsonPath("$.subRedes[*].cidr").value(contains("10.0.2.0/24", "10.9.0.0/30")));
 
         mvc.perform(get("/api/pendencias").param("tipo", "SUB_REDES_SEM_IPS")
-                        .param("dominioId", a.toString()).with(user("leitor")))
+                .param("dominioId", a.toString()).with(user("leitor")))
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.subRedes[*].cidr").value(contains("10.0.2.0/24")));
     }
 
     @Test
     void semGatewayIgnoraLinksEConsideraOFiltroDeDominio() throws Exception {
-        // A condição tem um OR: sem os parênteses na consulta, o filtro de domínio quebraria.
+        // A condição tem um OR: sem os parênteses na consulta, o filtro de domínio
+        // quebraria.
         mvc.perform(get("/api/pendencias").param("tipo", "SUB_REDES_SEM_GATEWAY")
-                        .param("dominioId", a.toString()).with(user("leitor")))
+                .param("dominioId", a.toString()).with(user("leitor")))
                 .andExpect(jsonPath("$.subRedes[*].cidr").value(contains("10.0.0.0/16", "10.0.2.0/24")));
     }
 
@@ -100,7 +104,7 @@ class PendenciaTest extends TesteIntegracao {
                 .andExpect(jsonPath("$.total").value(102))
                 .andExpect(jsonPath("$.ips.length()").value(100));
         mvc.perform(get("/api/pendencias").param("tipo", "IPS_SEM_HOSTNAME")
-                        .param("pagina", "1").with(user("leitor")))
+                .param("pagina", "1").with(user("leitor")))
                 .andExpect(jsonPath("$.ips.length()").value(2));
     }
 
@@ -109,7 +113,7 @@ class PendenciaTest extends TesteIntegracao {
         mvc.perform(get("/api/pendencias").param("tipo", "DROP_TABLE").with(user("leitor")))
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/api/pendencias").param("tipo", "IPS_SEM_HOSTNAME")
-                        .param("pagina", "-1").with(user("leitor")))
+                .param("pagina", "-1").with(user("leitor")))
                 .andExpect(status().isBadRequest());
     }
 }

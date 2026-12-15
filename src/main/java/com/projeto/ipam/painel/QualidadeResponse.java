@@ -7,5 +7,8 @@ public record QualidadeResponse(
         long ipsSemHostname,
         long ipsSemResponsavel,
         long ipsParaRevisar,
-        long subRedesSemIps) {
+        long subRedesSemIps,
+        long ipsNuncaVistos,
+        long ipsSemAtividade,
+        long ipsAtivosNaoCadastrados) {
 }

@@ -27,26 +27,32 @@ class GestaoUsuariosTest extends TesteIntegracao {
 
     private static final String MOTIVO = "Ajuste de acesso para teste";
 
+    // Sem cadastro, ninguém entra: nada é gravado nem auditado.
     @Test
-    void primeiroAcessoRegistraComoLeituraEAudita() {
-        assertThat(usuarioService.perfilVigente("Novato")).contains(Perfil.LEITURA);
+    void primeiroAcessoSemCadastroEhRecusado() throws Exception {
+        mvc.perform(get("/api/auth/sessao").with(user("novato")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.codigo").value("DESATIVADO"));
 
-        RegistroAuditoriaResponse registro = usuarioService.listarAuditoria().get(0);
-        assertThat(registro.acao()).isEqualTo(AcaoAuditoria.REGISTRO);
-        assertThat(registro.usuarioAlvo()).isEqualTo("novato");
-        assertThat(registro.autor()).isEqualTo("sistema");
+        assertThat(usuarioRepository.findByLogin("novato")).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM auditoria_acesso", Long.class)).isZero();
     }
 
+    // A chave de emergência continua: sem nenhum administrador ativo, o
+    // administrador inicial da configuração (IPAM_ADMIN_INICIAL=teste) entra e é promovido.
     @Test
     void administradorInicialEPromovidoQuandoNaoHaNenhum() {
         assertThat(usuarioService.perfilVigente("teste")).contains(Perfil.ADMINISTRACAO);
         assertThat(usuarioService.listarAuditoria().get(0).acao()).isEqualTo(AcaoAuditoria.PROMOCAO_INICIAL);
     }
 
+    // Com um administrador ativo, a chave de emergência não vale: nem cadastro.
     @Test
-    void administradorInicialNaoEPromovidoSeJaExisteOutro() {
+    void administradorInicialNaoEntraSeJaExisteOutro() {
         usuario("ana", Perfil.ADMINISTRACAO);
-        assertThat(usuarioService.perfilVigente("teste")).contains(Perfil.LEITURA);
+
+        assertThat(usuarioService.perfilVigente("teste")).isEmpty();
+        assertThat(usuarioRepository.findByLogin("teste")).isEmpty();
     }
 
     @Test
@@ -68,7 +74,8 @@ class GestaoUsuariosTest extends TesteIntegracao {
 
         usuarioService.alterarPerfil(bruno, Perfil.OPERACAO, MOTIVO, "ana");
 
-        // Bruno não é mais administrador, mas um administrador desativado também não conta.
+        // Bruno não é mais administrador, mas um administrador desativado também não
+        // conta.
         assertThatThrownBy(() -> usuarioService.alterarPerfil(ana, Perfil.LEITURA, MOTIVO, "carla"))
                 .isInstanceOf(ConflitoException.class)
                 .hasMessageContaining("único administrador");
@@ -94,7 +101,11 @@ class GestaoUsuariosTest extends TesteIntegracao {
 
     @Test
     void auditoriaNaoPodeSerAlteradaNemApagada() {
-        usuarioService.perfilVigente("novato");
+        usuario("ana", Perfil.ADMINISTRACAO);
+        Long bruno = usuario("bruno", Perfil.LEITURA);
+        usuarioService.alterarPerfil(bruno, Perfil.OPERACAO, MOTIVO, "ana");
+        // Sem registro, o UPDATE não afetaria nada e a trigger nem seria testada.
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM auditoria_acesso", Long.class)).isPositive();
 
         assertThatThrownBy(() -> jdbc.update("UPDATE auditoria_acesso SET autor = 'outro'"))
                 .hasMessageContaining("não pode ser alterada");
@@ -134,7 +145,8 @@ class GestaoUsuariosTest extends TesteIntegracao {
 
         long sucessos = 0;
         for (Future<Boolean> resultado : resultados) {
-            if (resultado.get()) sucessos++;
+            if (resultado.get())
+                sucessos++;
         }
         executor.shutdown();
 
@@ -151,13 +163,13 @@ class GestaoUsuariosTest extends TesteIntegracao {
                 """;
 
         mvc.perform(post("/api/dominios").with(user("bruno")).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content(novoDominio))
+                .contentType(MediaType.APPLICATION_JSON).content(novoDominio))
                 .andExpect(status().isForbidden());
 
         usuarioService.alterarPerfil(bruno, Perfil.ADMINISTRACAO, MOTIVO, "ana");
 
         mvc.perform(post("/api/dominios").with(user("bruno")).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content(novoDominio))
+                .contentType(MediaType.APPLICATION_JSON).content(novoDominio))
                 .andExpect(status().isCreated());
     }
 

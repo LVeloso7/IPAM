@@ -119,7 +119,10 @@ public class PainelService {
                 pendencias.contar(TipoPendencia.IPS_SEM_HOSTNAME),
                 pendencias.contar(TipoPendencia.IPS_SEM_RESPONSAVEL),
                 pendencias.contar(TipoPendencia.IPS_PARA_REVISAR),
-                pendencias.contar(TipoPendencia.SUB_REDES_SEM_IPS));
+                pendencias.contar(TipoPendencia.SUB_REDES_SEM_IPS),
+                pendencias.contar(TipoPendencia.IPS_NUNCA_VISTOS),
+                pendencias.contar(TipoPendencia.IPS_SEM_ATIVIDADE),
+                pendencias.contar(TipoPendencia.IPS_ATIVOS_NAO_CADASTRADOS));
     }
 
     // Mesmo formato do restante do sistema: percentual de 0 a 100.

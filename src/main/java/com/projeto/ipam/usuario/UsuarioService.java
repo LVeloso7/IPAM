@@ -29,8 +29,8 @@ public class UsuarioService {
     private final String administradorInicial;
 
     public UsuarioService(UsuarioRepository repository,
-                          RegistroAuditoriaRepository auditoriaRepository,
-                          @Value("${IPAM_ADMIN_INICIAL:}") String administradorInicial) {
+            RegistroAuditoriaRepository auditoriaRepository,
+            @Value("${IPAM_ADMIN_INICIAL:}") String administradorInicial) {
         this.repository = repository;
         this.auditoriaRepository = auditoriaRepository;
         this.administradorInicial = normalizarLogin(administradorInicial);
@@ -45,8 +45,14 @@ public class UsuarioService {
     @Transactional
     public Optional<Perfil> perfilVigente(String loginAutenticado) {
         String login = normalizarLogin(loginAutenticado);
-        Usuario usuario = obterOuRegistrar(login);
+        Optional<Usuario> encontrado = repository.findByLogin(login)
+                .or(() -> registrarAdministradorInicial(login));
 
+        if (encontrado.isEmpty()) {
+            log.warn("Acesso recusado: usuário autenticado sem cadastro no IPAM ({})", login);
+            return Optional.empty();
+        }
+        Usuario usuario = encontrado.get();
         if (!usuario.isAtivo()) {
             return Optional.empty();
         }
@@ -144,16 +150,25 @@ public class UsuarioService {
         }
     }
 
-    private Usuario obterOuRegistrar(String login) {
-        return repository.findByLogin(login).orElseGet(() -> {
-            int criados = repository.inserirSeAusente(login, Perfil.LEITURA.name());
-            Usuario usuario = repository.findByLogin(login).orElseThrow();
-            if (criados == 1) {
-                auditar(SISTEMA, login, AcaoAuditoria.REGISTRO, null, Perfil.LEITURA.name(),
-                        "Primeiro acesso ao IPAM");
-            }
-            return usuario;
-        });
+    /*
+     * Sem cadastro, ninguém entra. A única exceção é o administrador inicial da
+     * configuração, e só enquanto não existe nenhum administrador ativo
+     * (instalação nova ou emergência). A promoção em si continua no
+     * promoverSeAdministradorInicial, auditada como antes.
+     */
+    private Optional<Usuario> registrarAdministradorInicial(String login) {
+        if (administradorInicial.isEmpty()
+                || !login.equals(administradorInicial)
+                || repository.existsByPerfilAndAtivoTrue(Perfil.ADMINISTRACAO)) {
+            return Optional.empty();
+        }
+        int criados = repository.inserirSeAusente(login, Perfil.LEITURA.name());
+        Usuario usuario = repository.findByLogin(login).orElseThrow();
+        if (criados == 1) {
+            auditar(SISTEMA, login, AcaoAuditoria.REGISTRO, null, Perfil.LEITURA.name(),
+                    "Administrador inicial da configuração");
+        }
+        return Optional.of(usuario);
     }
 
     // Chave de emergência: só age quando não existe nenhum administrador ativo.
@@ -173,10 +188,11 @@ public class UsuarioService {
     }
 
     private void auditar(String autor, String alvo, AcaoAuditoria acao,
-                         String anterior, String novo, String motivo) {
+            String anterior, String novo, String motivo) {
         auditoriaRepository.save(new RegistroAuditoria(
                 normalizarLogin(autor), alvo, acao, anterior, novo, Textos.normalizar(motivo)));
-        // O motivo fica fora do log: é texto livre, e não deve ir para onde pode ser mal interpretado.
+        // O motivo fica fora do log: é texto livre, e não deve ir para onde pode ser
+        // mal interpretado.
         log.info("AUDITORIA_ACESSO acao={} autor={} alvo={} anterior={} novo={}",
                 acao, normalizarLogin(autor), alvo, anterior, novo);
     }

@@ -1,10 +1,10 @@
 package com.projeto.ipam.pendencia;
 
-/*  
+/*
 Cada pendência guarda a condição SQL que a define. A contagem do painel e a lista
 da página usam ESTA condição, então os números sempre batem.
 As condições são constantes do código: nunca concatenar texto vindo do usuário aqui.
-Apelidos: "s" = sub_rede, "i" = endereco_ip.
+Apelidos: "s" = sub_rede, "i" = endereco_ip, "a" = atividade_ip.
  */
 public enum TipoPendencia {
 
@@ -16,7 +16,8 @@ public enum TipoPendencia {
 
     SUB_REDES_SEM_VLAN(Alvo.SUB_REDE, "s.vlan_id IS NULL"),
 
-    // Considera os IPs das filhas: um bloco que só contém sub-redes com IPs não está vazio.
+    // Considera os IPs das filhas: um bloco que só contém sub-redes com IPs não
+    // está vazio.
     SUB_REDES_SEM_IPS(Alvo.SUB_REDE, """
             NOT EXISTS (SELECT 1 FROM endereco_ip x
                         JOIN sub_rede d ON d.id = x.sub_rede_id
@@ -26,12 +27,41 @@ public enum TipoPendencia {
 
     IPS_SEM_RESPONSAVEL(Alvo.IP, "i.responsavel IS NULL"),
 
-    IPS_PARA_REVISAR(Alvo.IP, "i.descricao LIKE '%Identificação no phpIPAM:%'");
+    IPS_PARA_REVISAR(Alvo.IP, "i.descricao LIKE '%Identificação no phpIPAM:%'"),
 
-    public enum Alvo { SUB_REDE, IP }
+    IPS_NUNCA_VISTOS(Alvo.IP, Trechos.IP_MONITORAVEL + " AND " + Trechos.HA_COLETA + """
+            AND NOT EXISTS (SELECT 1 FROM atividade_ip a WHERE a.endereco = i.endereco)"""),
+
+    IPS_SEM_ATIVIDADE(Alvo.IP, Trechos.IP_MONITORAVEL + " AND " + Trechos.HA_COLETA + """
+            AND EXISTS (SELECT 1 FROM atividade_ip a
+                        WHERE a.endereco = i.endereco AND a.ultimo_visto < now() - interval '30 days')"""),
+
+    IPS_ATIVOS_NAO_CADASTRADOS(Alvo.ATIVIDADE, """
+            a.ultimo_visto >= now() - interval '30 days'
+            AND NOT EXISTS (SELECT 1 FROM endereco_ip i
+                            WHERE i.vrf_id = s.vrf_id AND i.endereco = a.endereco)""");
+
+    public enum Alvo {
+        SUB_REDE, IP, ATIVIDADE
+    }
 
     private final Alvo alvo;
     private final String condicao;
+
+    private static final class Trechos {
+        // Só o que a coleta procura: IPv4 nas faixas privadas (padrão de
+        // ipam.fortianalyzer.faixas).
+        // Gateway (o próprio FortiGate) e reservado não geram tráfego de origem.
+        static final String IP_MONITORAVEL = """
+                family(i.endereco) = 4 AND NOT i.gateway AND i.status <> 'RESERVADO'
+                AND (i.endereco << '10.0.0.0/8' OR i.endereco << '172.16.0.0/12'
+                     OR i.endereco << '192.168.0.0/16')""";
+
+        // Sem nenhuma coleta concluída, "nunca visto" não quer dizer nada.
+        static final String HA_COLETA = """
+                EXISTS (SELECT 1 FROM coleta_atividade c
+                        WHERE c.origem = 'AGENDADA' AND c.situacao = 'CONCLUIDA')""";
+    }
 
     TipoPendencia(Alvo alvo, String condicao) {
         this.alvo = alvo;
@@ -45,4 +75,5 @@ public enum TipoPendencia {
     String condicao() {
         return condicao;
     }
+
 }

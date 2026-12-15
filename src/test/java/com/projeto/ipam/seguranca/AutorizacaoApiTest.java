@@ -1,5 +1,6 @@
 package com.projeto.ipam.seguranca;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -86,10 +87,13 @@ class AutorizacaoApiTest extends TesteIntegracao {
         mvc.perform(get("/api/usuarios").with(user("admin"))).andExpect(status().isOk());
     }
 
+    // Autenticado, mas sem cadastro no IPAM: não chega nem à sessão (a tela inicial).
     @Test
-    void primeiroAcessoEntraComoLeitura() throws Exception {
+    void primeiroAcessoSemCadastroEhRecusado() throws Exception {
         mvc.perform(get("/api/auth/sessao").with(user("novato")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.perfil").value("LEITURA"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.codigo").value("DESATIVADO"));
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM usuario WHERE login = 'novato'", Long.class)).isZero();
     }
 }

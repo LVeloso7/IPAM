@@ -71,7 +71,7 @@ public class FiltroPerfilVigente extends OncePerRequestFilter {
         resposta.setCharacterEncoding(StandardCharsets.UTF_8.name());
         resposta.getWriter().write("""
                 {"status": 401, "title": "Unauthorized", \
-                "detail": "Seu acesso ao IPAM está desativado. Procure um administrador do sistema.", \
+                "detail": "Seu acesso ao IPAM não está liberado. Procure um administrador do sistema.", \
                 "codigo": "DESATIVADO"}""");
     }
 }

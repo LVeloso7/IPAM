@@ -12,5 +12,6 @@ public record PendenciasResponse(
         int pagina,
         int tamanhoPagina,
         List<SubRedeResponse> subRedes,
-        List<EnderecoIpResponse> ips) {
+        List<EnderecoIpResponse> ips,
+        List<AtivoNaoCadastradoResponse> ativos) {
 }

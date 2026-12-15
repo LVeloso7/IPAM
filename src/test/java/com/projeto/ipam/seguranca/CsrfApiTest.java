@@ -2,6 +2,7 @@ package com.projeto.ipam.seguranca;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -10,8 +11,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.projeto.ipam.TesteIntegracao;
 
@@ -27,6 +26,7 @@ class CsrfApiTest extends TesteIntegracao {
                 {"dominioId": %d, "cidr": "10.0.5.0/24"}
                 """.formatted(dominio("Teste"));
         usuario("operador", Perfil.OPERACAO);
+        usuario("leitor", Perfil.LEITURA);
     }
 
     @Test
@@ -44,6 +44,8 @@ class CsrfApiTest extends TesteIntegracao {
                 .andExpect(status().isCreated());
     }
 
+    // "teste" é o IPAM_ADMIN_INICIAL dos testes: como este teste não cria nenhum
+    // administrador, ele entra pela chave de emergência.
     @Test
     void scriptComCredencialExplicitaNaoPrecisaDeToken() throws Exception {
         mvc.perform(post("/api/vrfs/{vrfId}/sub-redes", vrf)
@@ -53,9 +55,8 @@ class CsrfApiTest extends TesteIntegracao {
     }
 
     @Test
-    @WithMockUser(roles = "LEITURA")
     void endpointEntregaOTokenEONomeDoCabecalho() throws Exception {
-        mvc.perform(get("/api/auth/csrf"))
+        mvc.perform(get("/api/auth/csrf").with(user("leitor")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cabecalho").value("X-CSRF-TOKEN"))
                 .andExpect(jsonPath("$.token").isNotEmpty());
