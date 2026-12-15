@@ -32,3 +32,6 @@ server:
         name: IPAM_SESSAO
         http-only: true
         same-site: strict
+ipam:
+  fortianalyzer:
+    habilitado: false
