@@ -8,6 +8,9 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+
+import java.sql.ResultSet;
 
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,9 +23,10 @@ public class AtividadeRepository {
      * Regras do registro:
      * - IP fora de qualquer sub-rede cadastrada é descartado (WHERE EXISTS).
      * - primeiro_visto só recua e ultimo_visto só avança: uma janela antiga
-     *   processada depois (reprocessamento, atraso) nunca "rejuvenesce" um IP.
+     * processada depois (reprocessamento, atraso) nunca "rejuvenesce" um IP.
      * - Os detalhes (FortiGate, hostname, MACs...) só mudam com uma observação
-     *   tão recente quanto a guardada. Hostname e MACs ausentes não apagam os conhecidos.
+     * tão recente quanto a guardada. Hostname e MACs ausentes não apagam os
+     * conhecidos.
      */
     private static final String REGISTRAR = """
             INSERT INTO atividade_ip AS a (endereco, primeiro_visto, ultimo_visto, fortigates,
@@ -59,7 +63,8 @@ public class AtividadeRepository {
      * Registra o que foi visto numa janela de coleta. A precisão é a da janela:
      * o IP foi visto em algum momento entre o início e o fim dela.
      *
-     * @return quantos IPs foram registrados (os de dentro das sub-redes cadastradas)
+     * @return quantos IPs foram registrados (os de dentro das sub-redes
+     *         cadastradas)
      */
     public int registrar(List<AtividadeObservada> observacoes, Instant inicioJanela, Instant fimJanela) {
         if (observacoes.isEmpty()) {
@@ -92,4 +97,40 @@ public class AtividadeRepository {
         });
         return (int) Arrays.stream(linhas).filter(n -> n > 0).count();
     }
+
+    public Optional<String> cidrDaSubRede(long subRedeId) {
+        return jdbc.queryForList("SELECT cidr::text FROM sub_rede WHERE id = ?", String.class, subRedeId)
+                .stream().findFirst();
+    }
+
+    /*
+     * IPs vistos cujo lugar mais específico é esta sub-rede (os de uma filha ficam
+     * na filha).
+     */
+    public List<AtividadeIpResponse> listarDaSubRede(long subRedeId) {
+        return jdbc.query("""
+                SELECT host(a.endereco) AS endereco, a.primeiro_visto, a.ultimo_visto, a.sessoes,
+                       a.hostname, CAST(a.macs AS text[]) AS macs, a.tipos_dispositivo
+                  FROM atividade_ip a
+                  JOIN sub_rede s ON s.id = ? AND s.cidr >>= a.endereco
+                 WHERE NOT EXISTS (SELECT 1 FROM sub_rede f
+                                    WHERE f.cidr << s.cidr AND f.cidr >>= a.endereco)
+                 ORDER BY a.endereco
+                 LIMIT 5000
+                """, (rs, n) -> new AtividadeIpResponse(
+                rs.getString("endereco"),
+                rs.getObject("primeiro_visto", OffsetDateTime.class),
+                rs.getObject("ultimo_visto", OffsetDateTime.class),
+                rs.getLong("sessoes"),
+                rs.getString("hostname"),
+                lista(rs, "macs"),
+                lista(rs, "tipos_dispositivo")),
+                subRedeId);
+    }
+
+    private static List<String> lista(ResultSet rs, String coluna) throws SQLException {
+        java.sql.Array array = rs.getArray(coluna);
+        return array == null ? List.of() : List.of((String[]) array.getArray());
+    }
+
 }

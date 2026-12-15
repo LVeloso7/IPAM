@@ -20,6 +20,11 @@ import org.slf4j.LoggerFactory;
 public class ColetorAtividade {
 
     private static final Logger log = LoggerFactory.getLogger(ColetorAtividade.class);
+
+    /*
+     * Sem sinal há 10 min = coleta morta. Precisa ser maior que o pior caso de
+     * uma consulta: 3 tentativas × 1 min + 2 esperas de 15 s ≈ 3,5 min.
+     */
     static final Duration SEM_SINAL = Duration.ofMinutes(10);
 
     private final ConsultaTopSources fortiAnalyzer;
@@ -35,10 +40,11 @@ public class ColetorAtividade {
         this.parametros = parametros;
     }
 
-    /**
-     * Coleta a hora cheia anterior a "agora". Vazio se outra coleta agendada
-     * estiver em andamento.
-     */
+    public ParametrosColeta parametros() {
+        return parametros;
+    }
+
+    /** Coleta a hora cheia anterior a "agora". Vazio se outra coleta agendada estiver em andamento. */
     public Optional<ResumoColeta> coletarAgendada(Instant agora) {
         Instant fim = agora.truncatedTo(ChronoUnit.HOURS);
         Instant inicio = fim.minus(1, ChronoUnit.HOURS);
@@ -48,18 +54,24 @@ public class ColetorAtividade {
             log.warn("{} coleta(s) interrompida(s) marcada(s) como falha", interrompidas);
         }
         return coletas.iniciarAgendada(inicio, fim)
-                .map(id -> executar(id, parametros.faixas(), inicio, fim));
+                .map(id -> executar(id, parametros.faixas(), inicio, fim, parametros.maximoConsultas()));
     }
 
-    private ResumoColeta executar(long id, List<FaixaIpv4> faixas, Instant inicio, Instant fim) {
+    /** Executa uma coleta sob demanda já registrada (o registro garante as regras de frequência). */
+    public ResumoColeta executarSobDemanda(long id, FaixaIpv4 faixa, Instant inicio, Instant fim) {
+        return executar(id, List.of(faixa), inicio, fim, parametros.maximoConsultasSobDemanda());
+    }
+
+    private ResumoColeta executar(long id, List<FaixaIpv4> faixas, Instant inicio, Instant fim,
+            int maximoConsultas) {
         Deque<FaixaIpv4> pendentes = new ArrayDeque<>(faixas);
         int consultas = 0;
         int recebidos = 0;
         int registrados = 0;
         try {
             while (!pendentes.isEmpty()) {
-                if (consultas >= parametros.maximoConsultas()) {
-                    throw new FalhaFortiAnalyzer("Limite de " + parametros.maximoConsultas()
+                if (consultas >= maximoConsultas) {
+                    throw new FalhaFortiAnalyzer("Limite de " + maximoConsultas
                             + " consultas atingido. Revise as faixas ou o limite.");
                 }
                 FaixaIpv4 faixa = pendentes.poll();
@@ -70,21 +82,25 @@ public class ColetorAtividade {
 
                 // Resposta no limite está cortada: descarta e consulta as duas metades.
                 if (linhas.size() >= parametros.limite() && faixa.podeDividir()) {
-                    log.info("Coleta {}, consulta {}: {} atingiu o limite em {} ms; dividindo", id, consultas, faixa,
-                            ms);
+                    log.info("Coleta {}, consulta {}: {} atingiu o limite em {} ms; dividindo",
+                            id, consultas, faixa, ms);
                     pendentes.addAll(faixa.dividir());
                     coletas.sinalizar(id, consultas, recebidos, registrados);
                     continue;
                 }
+
+                // O FortiView separa o mesmo IP em várias linhas: consolida antes de gravar.
                 List<AtividadeObservada> observacoes = InterpretadorTopSources.consolidar(
                         linhas.stream()
                                 .map(InterpretadorTopSources::interpretar)
                                 .flatMap(Optional::stream)
                                 .toList());
-                recebidos += observacoes.size();
+                recebidos += observacoes.size();   // IPs distintos e válidos, não linhas
                 registrados += atividades.registrar(observacoes, inicio, fim);
+
                 // Só a faixa e as contagens: nenhum IP vai para o log.
-                log.info("Coleta {}, consulta {}: {} → {} IPs em {} ms", id, consultas, faixa, observacoes.size(), ms);
+                log.info("Coleta {}, consulta {}: {} → {} IPs em {} ms",
+                        id, consultas, faixa, observacoes.size(), ms);
                 coletas.sinalizar(id, consultas, recebidos, registrados);
             }
         } catch (RuntimeException e) {
@@ -98,7 +114,7 @@ public class ColetorAtividade {
     }
 
     private List<LinhaTopSources> consultarComTentativas(FaixaIpv4 faixa, Instant inicio, Instant fim) {
-        for (int tentativa = 1;; tentativa++) {
+        for (int tentativa = 1; ; tentativa++) {
             try {
                 return fortiAnalyzer.topSources(faixa, inicio, fim);
             } catch (RuntimeException e) {
@@ -112,8 +128,7 @@ public class ColetorAtividade {
         }
     }
 
-    // A mensagem vai para o banco: sem caracteres de controle e com tamanho
-    // limitado.
+    // A mensagem vai para o banco: sem caracteres de controle e com tamanho limitado.
     private static String mensagem(RuntimeException e) {
         String texto = e.getClass().getSimpleName() + ": " + Objects.toString(e.getMessage(), "");
         texto = texto.replaceAll("\\p{Cntrl}", " ");

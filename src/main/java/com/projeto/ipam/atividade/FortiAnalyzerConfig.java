@@ -44,7 +44,8 @@ public class FortiAnalyzerConfig {
             RegistroColetaRepository coletas, FortiAnalyzerProperties p) {
         List<FaixaIpv4> faixas = p.faixas().stream().map(FaixaIpv4::de).toList();
         return new ColetorAtividade(cliente, atividades, coletas, new ParametrosColeta(
-                faixas, p.limite(), p.maximoConsultas(), p.tentativas(), p.esperaEntreTentativas()));
+                faixas, p.limite(), p.maximoConsultas(), p.tentativas(), p.esperaEntreTentativas(),
+                p.maximoConsultasSobDemanda(), p.janelaSobDemanda(), p.intervaloSobDemanda()));
     }
 
     @Bean

@@ -48,6 +48,12 @@ public class SegurancaConfig {
 
                 // A matriz de perfis. A ordem importa: vale a primeira regra que corresponder.
                 .authorizeHttpRequests(regras -> regras
+
+                        .requestMatchers(HttpMethod.GET, "/api/coletas").hasRole("ADMINISTRACAO")
+                        
+                        // Liberado a todos os perfis por enquanto; para restringir, troque por hasAnyRole(...).
+                        .requestMatchers(HttpMethod.POST, "/api/sub-redes/*/atividade/atualizar").authenticated()
+
                         .requestMatchers("/actuator/health", "/api/auth/login").permitAll()
                         .requestMatchers("/api/auth/**").authenticated()
 

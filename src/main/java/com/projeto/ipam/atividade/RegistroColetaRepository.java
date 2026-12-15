@@ -4,6 +4,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.List;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -64,4 +69,78 @@ public class RegistroColetaRepository {
                  WHERE id = ?
                 """, situacao, consultas, recebidos, registrados, erro, id);
     }
+
+    private static final String COLUNAS = """
+            id, origem, situacao, faixa::text AS faixa, janela_inicio, janela_fim, iniciada_em,
+            concluida_em, consultas, ips_registrados, solicitada_por, erro
+            """;
+
+    /*
+     * Abre uma coleta sob demanda, verificando o intervalo mínimo na mesma
+     * instrução
+     * (sem janela entre conferir e gravar). Vazio: a faixa foi atualizada há pouco.
+     * DuplicateKeyException: outra coleta sob demanda está em andamento (índice
+     * único).
+     */
+    public Optional<Long> iniciarSobDemanda(String usuario, FaixaIpv4 faixa, Instant inicio, Instant fim,
+            Duration intervaloMinimo) {
+        return jdbc.queryForList("""
+                INSERT INTO coleta_atividade (origem, solicitada_por, faixa, janela_inicio, janela_fim, situacao)
+                SELECT 'SOB_DEMANDA', ?, CAST(? AS cidr), ?, ?, 'EM_ANDAMENTO'
+                 WHERE NOT EXISTS (
+                       SELECT 1 FROM coleta_atividade
+                        WHERE origem = 'SOB_DEMANDA' AND faixa = CAST(? AS cidr)
+                          AND iniciada_em > now() - CAST(? AS integer) * interval '1 second')
+                RETURNING id
+                """, Long.class, usuario, faixa.toString(), inicio.atOffset(ZoneOffset.UTC),
+                fim.atOffset(ZoneOffset.UTC), faixa.toString(), (int) intervaloMinimo.toSeconds())
+                .stream().findFirst();
+    }
+
+    public Optional<ColetaResponse> buscar(long id) {
+        return jdbc.query("SELECT " + COLUNAS + " FROM coleta_atividade WHERE id = ?",
+                RegistroColetaRepository::mapear, id).stream().findFirst();
+    }
+
+    public List<ColetaResponse> recentes(int limite) {
+        return jdbc.query("SELECT " + COLUNAS + " FROM coleta_atividade ORDER BY id DESC LIMIT ?",
+                RegistroColetaRepository::mapear, limite);
+    }
+
+    /*
+     * Última coleta concluída que cobriu a sub-rede: a agendada ou uma sob demanda
+     * dela.
+     */
+    public Optional<ColetaResponse> ultimaConcluida(String cidr) {
+        return jdbc.query("SELECT " + COLUNAS + """
+                 FROM coleta_atividade
+                WHERE situacao = 'CONCLUIDA' AND (origem = 'AGENDADA' OR faixa = CAST(? AS cidr))
+                ORDER BY concluida_em DESC LIMIT 1
+                """, RegistroColetaRepository::mapear, cidr).stream().findFirst();
+    }
+
+    public Optional<Long> emAndamento(String cidr) {
+        return jdbc.queryForList("""
+                SELECT id FROM coleta_atividade
+                 WHERE origem = 'SOB_DEMANDA' AND situacao = 'EM_ANDAMENTO' AND faixa = CAST(? AS cidr)
+                """, Long.class, cidr).stream().findFirst();
+    }
+
+    public Optional<Instant> ultimoPedido(String cidr) {
+        OffsetDateTime ultimo = jdbc.queryForObject("""
+                SELECT max(iniciada_em) FROM coleta_atividade
+                 WHERE origem = 'SOB_DEMANDA' AND faixa = CAST(? AS cidr)
+                """, OffsetDateTime.class, cidr);
+        return Optional.ofNullable(ultimo).map(OffsetDateTime::toInstant);
+    }
+
+    private static ColetaResponse mapear(ResultSet rs, int linha) throws SQLException {
+        return new ColetaResponse(
+                rs.getLong("id"), rs.getString("origem"), rs.getString("situacao"), rs.getString("faixa"),
+                rs.getObject("janela_inicio", OffsetDateTime.class), rs.getObject("janela_fim", OffsetDateTime.class),
+                rs.getObject("iniciada_em", OffsetDateTime.class), rs.getObject("concluida_em", OffsetDateTime.class),
+                rs.getInt("consultas"), rs.getInt("ips_registrados"),
+                rs.getString("solicitada_por"), rs.getString("erro"));
+    }
+
 }

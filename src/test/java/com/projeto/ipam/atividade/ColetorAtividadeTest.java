@@ -38,7 +38,8 @@ class ColetorAtividadeTest extends TesteIntegracao {
     // sem espera.
     private ColetorAtividade coletor(ConsultaTopSources fortiAnalyzer, int maximoConsultas) {
         return new ColetorAtividade(fortiAnalyzer, atividades, coletas, new ParametrosColeta(
-                List.of(FaixaIpv4.de("10.0.0.0/8")), 3, maximoConsultas, 2, Duration.ZERO));
+                List.of(FaixaIpv4.de("10.0.0.0/8")), 3, maximoConsultas, 2, Duration.ZERO,
+                20, Duration.ofHours(2), Duration.ofMinutes(1)));
     }
 
     private static List<LinhaTopSources> linhas(String... ips) {
