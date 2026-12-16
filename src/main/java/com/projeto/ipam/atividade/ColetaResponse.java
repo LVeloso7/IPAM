@@ -16,12 +16,14 @@ public record ColetaResponse(
         OffsetDateTime concluidaEm,
         int consultas,
         int ipsRegistrados,
+        int ipsDescobertos,
+        int ipsExpirados,
         String solicitadaPor,
         String erro) {
 
     /* Para quem não é administrador: sem quem pediu e sem a mensagem técnica do erro. */
     public ColetaResponse semDetalhes() {
-        return new ColetaResponse(id, origem, situacao, faixa, janelaInicio, janelaFim,
-                iniciadaEm, concluidaEm, consultas, ipsRegistrados, null, null);
+        return new ColetaResponse(id, origem, situacao, faixa, janelaInicio, janelaFim, iniciadaEm,
+                concluidaEm, consultas, ipsRegistrados, ipsDescobertos, ipsExpirados, null, null);
     }
 }

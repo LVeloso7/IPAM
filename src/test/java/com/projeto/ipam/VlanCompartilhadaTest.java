@@ -66,7 +66,7 @@ class VlanCompartilhadaTest extends TesteIntegracao {
     }
 
     private SubRedeResponse subRedeComVlan(Long vrfId, Long dominioId, String cidr, Long vlanId) {
-        return subRedeService.criar(vrfId, dominioId, cidr, vlanId, null, null, USUARIO);
+        return subRedeService.criar(vrfId, dominioId, cidr, vlanId, null, USUARIO);
     }
 
     @Test

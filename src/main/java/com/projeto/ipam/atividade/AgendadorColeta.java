@@ -39,8 +39,10 @@ public class AgendadorColeta {
     private void executar() {
         try {
             coletor.coletarAgendada(relogio.instant()).ifPresentOrElse(
-                    r -> log.info("Coleta {} {}: {} consultas, {} IPs recebidos, {} registrados",
-                            r.id(), r.situacao(), r.consultas(), r.ipsRecebidos(), r.ipsRegistrados()),
+                    r -> log.info("Coleta {} {}: {} consultas, {} IPs recebidos, {} registrados, "
+                            + "{} descobertos, {} expirados",
+                            r.id(), r.situacao(), r.consultas(), r.ipsRecebidos(), r.ipsRegistrados(),
+                            r.ipsDescobertos(), r.ipsExpirados()),
                     () -> log.info("Coleta agendada ignorada: outra já está em andamento"));
         } catch (RuntimeException e) {
             log.error("Erro inesperado na coleta agendada", e);

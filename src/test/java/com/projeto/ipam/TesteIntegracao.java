@@ -25,6 +25,7 @@ import com.projeto.ipam.vrf.VrfService;
         "DB_PASSWORD=nao-usada-nos-testes",
         "IPAM_DEV_USER=teste",
         "IPAM_DEV_PASSWORD=senha-de-teste",
+        "ipam.fortianalyzer.habilitado=false",
         "IPAM_ADMIN_INICIAL=teste"
 
 })
@@ -75,7 +76,7 @@ public abstract class TesteIntegracao {
     }
 
     protected SubRedeResponse subRede(Long vrfId, Long dominioId, String cidr) {
-        return subRedeService.criar(vrfId, dominioId, cidr, null, null, null, USUARIO);
+        return subRedeService.criar(vrfId, dominioId, cidr, null, null, USUARIO);
     }
 
     protected EnderecoIpResponse ip(Long vrfId, String endereco) {

@@ -53,21 +53,24 @@ public class ColetorAtividade {
         if (interrompidas > 0) {
             log.warn("{} coleta(s) interrompida(s) marcada(s) como falha", interrompidas);
         }
+        // Só a coleta agendada expira descobertos: ela é a que cobre todas as faixas.
         return coletas.iniciarAgendada(inicio, fim)
-                .map(id -> executar(id, parametros.faixas(), inicio, fim, parametros.maximoConsultas()));
+                .map(id -> executar(id, parametros.faixas(), inicio, fim, parametros.maximoConsultas(), true));
     }
 
     /** Executa uma coleta sob demanda já registrada (o registro garante as regras de frequência). */
     public ResumoColeta executarSobDemanda(long id, FaixaIpv4 faixa, Instant inicio, Instant fim) {
-        return executar(id, List.of(faixa), inicio, fim, parametros.maximoConsultasSobDemanda());
+        return executar(id, List.of(faixa), inicio, fim, parametros.maximoConsultasSobDemanda(), false);
     }
 
     private ResumoColeta executar(long id, List<FaixaIpv4> faixas, Instant inicio, Instant fim,
-            int maximoConsultas) {
+            int maximoConsultas, boolean expirarDescobertos) {
         Deque<FaixaIpv4> pendentes = new ArrayDeque<>(faixas);
         int consultas = 0;
         int recebidos = 0;
         int registrados = 0;
+        int descobertos = 0;
+        int expirados = 0;
         try {
             while (!pendentes.isEmpty()) {
                 if (consultas >= maximoConsultas) {
@@ -103,14 +106,20 @@ public class ColetorAtividade {
                         id, consultas, faixa, observacoes.size(), ms);
                 coletas.sinalizar(id, consultas, recebidos, registrados);
             }
+
+            // Os IPs vistos entram no cadastro da sub-rede (ocupação real).
+            descobertos = atividades.descobrirNovos();
+            if (expirarDescobertos) {
+                expirados = atividades.expirarDescobertos();
+            }
         } catch (RuntimeException e) {
             String erro = mensagem(e);
-            coletas.encerrar(id, "FALHOU", consultas, recebidos, registrados, erro);
+            coletas.encerrar(id, "FALHOU", consultas, recebidos, registrados, descobertos, expirados, erro);
             log.warn("Coleta {} falhou depois de {} consultas: {}", id, consultas, erro);
-            return new ResumoColeta(id, "FALHOU", consultas, recebidos, registrados, erro);
+            return new ResumoColeta(id, "FALHOU", consultas, recebidos, registrados, descobertos, expirados, erro);
         }
-        coletas.encerrar(id, "CONCLUIDA", consultas, recebidos, registrados, null);
-        return new ResumoColeta(id, "CONCLUIDA", consultas, recebidos, registrados, null);
+        coletas.encerrar(id, "CONCLUIDA", consultas, recebidos, registrados, descobertos, expirados, null);
+        return new ResumoColeta(id, "CONCLUIDA", consultas, recebidos, registrados, descobertos, expirados, null);
     }
 
     private List<LinhaTopSources> consultarComTentativas(FaixaIpv4 faixa, Instant inicio, Instant fim) {

@@ -46,9 +46,6 @@ public class SubRede {
     @JoinColumn(name = "vlan_id")
     private Vlan vlan;
 
-    @Column(name = "unidade", length = 100)
-    private String unidade;
-
     @Column(name = "descricao", columnDefinition = "text")
     private String descricao;
 
@@ -61,23 +58,21 @@ public class SubRede {
     protected SubRede() {
     }
 
-        public SubRede(Vrf vrf, Dominio dominio, String cidr, Vlan vlan, String unidade,
+    public SubRede(Vrf vrf, Dominio dominio, String cidr, Vlan vlan,
                    String descricao, String criadoPor) {
         this.vrf = vrf;
         this.dominio = dominio;
         this.cidr = cidr;
-        this.vlan= vlan;
-        this.unidade = unidade;
+        this.vlan = vlan;
         this.descricao = descricao;
         this.criadoPor = criadoPor;
         this.criadoEm = Instant.now();
     }
 
     // VRF e CIDR são imutáveis; O dominio, por ser organizacional, pode mudar.
-    public void atualizarDados(Dominio dominio, Vlan vlan, String unidade, String descricao) {
+    public void atualizarDados(Dominio dominio, Vlan vlan, String descricao) {
         this.dominio = dominio;
         this.vlan = vlan;
-        this.unidade = unidade;
         this.descricao = descricao;
     }
 
@@ -92,7 +87,6 @@ public class SubRede {
     public SubRede getPai() { return pai; }
     public String getCidr() { return cidr; }
     public Vlan getVlan() { return vlan; }
-    public String getUnidade() { return unidade; }
     public String getDescricao() { return descricao; }
     public Instant getCriadoEm() { return criadoEm; }
     public String getCriadoPor() { return criadoPor; }

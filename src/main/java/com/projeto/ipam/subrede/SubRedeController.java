@@ -49,7 +49,7 @@ public class SubRedeController {
             Authentication autenticacao,
             UriComponentsBuilder uriBuilder) {
         SubRedeResponse criada = service.criar(vrfId, req.dominioId(), req.cidr(),
-                req.vlanId(), req.unidade(), req.descricao(), autenticacao.getName());
+                req.vlanId(), req.descricao(), autenticacao.getName());
 
         URI local = uriBuilder.path("/api/sub-redes/{id}")
                 .buildAndExpand(criada.id()).toUri();
@@ -83,7 +83,7 @@ public class SubRedeController {
     @PutMapping("/sub-redes/{id}")
     public SubRedeResponse atualizar(@PathVariable Long id,
             @Valid @RequestBody SubRedeAtualizacaoRequest req) {
-        return service.atualizar(id, req.dominioId(), req.vlanId(), req.unidade(), req.descricao());
+        return service.atualizar(id, req.dominioId(), req.vlanId(), req.descricao());
     }
 
     @GetMapping("/sub-redes/{id}/exclusao")

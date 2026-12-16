@@ -2,6 +2,7 @@ package com.projeto.ipam.atividade;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -9,8 +10,6 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-
-import java.sql.ResultSet;
 
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,13 +19,20 @@ import org.springframework.stereotype.Repository;
 public class AtividadeRepository {
 
     /*
+     * Só expira descobertos quando a coleta está saudável: coletas agendadas
+     * concluídas em pelo menos 90% das horas dos últimos 7 dias (151 de 168).
+     * Sem isso, uma parada do FortiAnalyzer faria os IPs "sumirem" do tráfego e
+     * o IPAM apagaria cadastros que continuam em uso.
+     */
+    static final int COLETAS_MINIMAS_7_DIAS = 151;
+
+    /*
      * Regras do registro:
      * - IP fora de qualquer sub-rede cadastrada é descartado (WHERE EXISTS).
      * - primeiro_visto só recua e ultimo_visto só avança: uma janela antiga
-     * processada depois (reprocessamento, atraso) nunca "rejuvenesce" um IP.
+     *   processada depois (reprocessamento, atraso) nunca "rejuvenesce" um IP.
      * - Os detalhes (FortiGate, hostname, MACs...) só mudam com uma observação
-     * tão recente quanto a guardada. Hostname e MACs ausentes não apagam os
-     * conhecidos.
+     *   tão recente quanto a guardada. Hostname e MACs ausentes não apagam os conhecidos.
      */
     private static final String REGISTRAR = """
             INSERT INTO atividade_ip AS a (endereco, primeiro_visto, ultimo_visto, fortigates,
@@ -53,6 +59,47 @@ public class AtividadeRepository {
                 atualizado_em     = now()
             """;
 
+    /*
+     * Cadastra como DESCOBERTO cada IP visto nos últimos 30 dias que ainda não está
+     * cadastrado, na sub-rede mais específica que o contém. Endereço de rede e de
+     * broadcast ficam de fora (as mesmas regras do cadastro manual).
+     * ON CONFLICT: se alguém cadastrar o mesmo IP ao mesmo tempo, vale o cadastro manual.
+     * Hoje há uma VRF só; com várias, a mesma faixa em duas VRFs precisaria de regra própria.
+     */
+    private static final String DESCOBRIR = """
+            INSERT INTO endereco_ip (sub_rede_id, vrf_id, endereco, mac, status, gateway, origem, criado_por)
+            SELECT s.id, s.vrf_id, a.endereco, a.macs[1], 'EM_USO', false, 'DESCOBERTO', 'coleta'
+              FROM atividade_ip a
+              CROSS JOIN LATERAL (
+                    SELECT r.id, r.vrf_id, r.cidr FROM sub_rede r
+                     WHERE r.cidr >>= a.endereco
+                     ORDER BY masklen(r.cidr) DESC
+                     LIMIT 1) s
+             WHERE a.ultimo_visto >= now() - interval '30 days'
+               AND NOT (family(s.cidr) = 4 AND masklen(s.cidr) <= 30
+                        AND host(a.endereco) IN (host(network(s.cidr)), host(broadcast(s.cidr))))
+               AND NOT EXISTS (SELECT 1 FROM endereco_ip i
+                                WHERE i.vrf_id = s.vrf_id AND i.endereco = a.endereco)
+            ON CONFLICT ON CONSTRAINT uq_ip_vrf DO NOTHING
+            """;
+
+    /*
+     * Remove os descobertos que ninguém revisou e que não aparecem no tráfego há
+     * 30 dias (DHCP, equipamento desligado). Um IP editado por alguém já virou
+     * MANUAL e nunca entra aqui.
+     */
+    private static final String EXPIRAR = """
+            DELETE FROM endereco_ip i
+             WHERE i.origem = 'DESCOBERTO'
+               AND NOT i.gateway
+               AND NOT EXISTS (SELECT 1 FROM atividade_ip a
+                                WHERE a.endereco = i.endereco
+                                  AND a.ultimo_visto >= now() - interval '30 days')
+               AND (SELECT count(*) FROM coleta_atividade c
+                     WHERE c.origem = 'AGENDADA' AND c.situacao = 'CONCLUIDA'
+                       AND c.janela_inicio >= now() - interval '7 days') >= ?
+            """;
+
     private final JdbcTemplate jdbc;
 
     public AtividadeRepository(JdbcTemplate jdbc) {
@@ -63,8 +110,7 @@ public class AtividadeRepository {
      * Registra o que foi visto numa janela de coleta. A precisão é a da janela:
      * o IP foi visto em algum momento entre o início e o fim dela.
      *
-     * @return quantos IPs foram registrados (os de dentro das sub-redes
-     *         cadastradas)
+     * @return quantos IPs foram registrados (os de dentro das sub-redes cadastradas)
      */
     public int registrar(List<AtividadeObservada> observacoes, Instant inicioJanela, Instant fimJanela) {
         if (observacoes.isEmpty()) {
@@ -98,15 +144,22 @@ public class AtividadeRepository {
         return (int) Arrays.stream(linhas).filter(n -> n > 0).count();
     }
 
+    /** @return quantos IPs foram cadastrados como descobertos */
+    public int descobrirNovos() {
+        return jdbc.update(DESCOBRIR);
+    }
+
+    /** @return quantos descobertos foram removidos (zero se a coleta não está saudável) */
+    public int expirarDescobertos() {
+        return jdbc.update(EXPIRAR, COLETAS_MINIMAS_7_DIAS);
+    }
+
     public Optional<String> cidrDaSubRede(long subRedeId) {
         return jdbc.queryForList("SELECT cidr::text FROM sub_rede WHERE id = ?", String.class, subRedeId)
                 .stream().findFirst();
     }
 
-    /*
-     * IPs vistos cujo lugar mais específico é esta sub-rede (os de uma filha ficam
-     * na filha).
-     */
+    /* IPs vistos cujo lugar mais específico é esta sub-rede (os de uma filha ficam na filha). */
     public List<AtividadeIpResponse> listarDaSubRede(long subRedeId) {
         return jdbc.query("""
                 SELECT host(a.endereco) AS endereco, a.primeiro_visto, a.ultimo_visto, a.sessoes,
@@ -118,13 +171,13 @@ public class AtividadeRepository {
                  ORDER BY a.endereco
                  LIMIT 5000
                 """, (rs, n) -> new AtividadeIpResponse(
-                rs.getString("endereco"),
-                rs.getObject("primeiro_visto", OffsetDateTime.class),
-                rs.getObject("ultimo_visto", OffsetDateTime.class),
-                rs.getLong("sessoes"),
-                rs.getString("hostname"),
-                lista(rs, "macs"),
-                lista(rs, "tipos_dispositivo")),
+                        rs.getString("endereco"),
+                        rs.getObject("primeiro_visto", OffsetDateTime.class),
+                        rs.getObject("ultimo_visto", OffsetDateTime.class),
+                        rs.getLong("sessoes"),
+                        rs.getString("hostname"),
+                        lista(rs, "macs"),
+                        lista(rs, "tipos_dispositivo")),
                 subRedeId);
     }
 
@@ -132,5 +185,4 @@ public class AtividadeRepository {
         java.sql.Array array = rs.getArray(coluna);
         return array == null ? List.of() : List.of((String[]) array.getArray());
     }
-
 }

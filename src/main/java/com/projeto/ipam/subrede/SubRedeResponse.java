@@ -18,7 +18,6 @@ public record SubRedeResponse(
         String vlanNome,
         Long vlanDominioId,
         String vlanDominioNome,
-        String unidade,
         String descricao,
         Instant criadoEm,
         String criadoPor,
@@ -40,7 +39,6 @@ public record SubRedeResponse(
                 // O domínio da VLAN pode ser diferente do da sub-rede (VLAN compartilhada).
                 v != null ? v.getDominio().getId() : null,
                 v != null ? v.getDominio().getNome() : null,
-                s.getUnidade(),
                 s.getDescricao(),
                 s.getCriadoEm(),
                 s.getCriadoPor(),

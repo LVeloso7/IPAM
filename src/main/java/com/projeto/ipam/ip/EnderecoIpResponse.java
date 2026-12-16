@@ -18,7 +18,8 @@ public record EnderecoIpResponse(
         Instant criadoEm,
         String criadoPor,
         Instant atualizadoEm,
-        String atualizadoPor) {
+        String atualizadoPor,
+        OrigemIp origem) {
 
     static EnderecoIpResponse de(EnderecoIp ip) {
         return new EnderecoIpResponse(
@@ -37,6 +38,7 @@ public record EnderecoIpResponse(
                 ip.getCriadoEm(),
                 ip.getCriadoPor(),
                 ip.getAtualizadoEm(),
-                ip.getAtualizadoPor());
+                ip.getAtualizadoPor(),
+                ip.getOrigem());
     }
 }

@@ -129,7 +129,7 @@ public class SubRedeService {
 
     @Transactional
     public SubRedeResponse criar(Long vrfId, Long dominioId, String cidr, Long vlanId,
-            String unidade, String descricao, String usuario) {
+            String descricao, String usuario) {
         String cidrNormalizado = EnderecoRede.normalizarCidr(cidr);
         Dominio dominio = dominioService.buscarPorId(dominioId);
         Vlan vlan = resolverVlan(vlanId);
@@ -151,7 +151,7 @@ public class SubRedeService {
         }
 
         SubRede nova = new SubRede(vrf, dominio, cidrNormalizado, vlan,
-                Textos.normalizar(unidade), Textos.normalizar(descricao), usuario);
+                Textos.normalizar(descricao), usuario);
         nova.definirPai(pai);
 
         repository.save(nova);
@@ -165,14 +165,12 @@ public class SubRedeService {
     }
 
     @Transactional
-    public SubRedeResponse atualizar(Long id, Long dominioId, Long vlanId,
-            String unidade, String descricao) {
+    public SubRedeResponse atualizar(Long id, Long dominioId, Long vlanId, String descricao) {
         SubRede subRede = carregar(id);
         Dominio dominio = dominioService.buscarPorId(dominioId);
         Vlan vlan = resolverVlan(vlanId);
 
-        subRede.atualizarDados(dominio, vlan,
-                Textos.normalizar(unidade), Textos.normalizar(descricao));
+        subRede.atualizarDados(dominio, vlan, Textos.normalizar(descricao));
         return paraResposta(subRede);
     }
 
@@ -220,9 +218,6 @@ public class SubRedeService {
         partes.add("VRF: " + s.getVrf().getNome());
         if (s.getVlan() != null) {
             partes.add("VLAN: " + s.getVlan().getNumero() + " (" + s.getVlan().getNome() + ")");
-        }
-        if (s.getUnidade() != null) {
-            partes.add("Unidade: " + s.getUnidade());
         }
         if (s.getDescricao() != null) {
             partes.add("Descrição: " + s.getDescricao());

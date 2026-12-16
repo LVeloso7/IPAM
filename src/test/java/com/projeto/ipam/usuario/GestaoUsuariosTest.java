@@ -19,6 +19,7 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
+import com.projeto.ipam.comum.DadoInvalidoException;
 import com.projeto.ipam.TesteIntegracao;
 import com.projeto.ipam.comum.ConflitoException;
 import com.projeto.ipam.seguranca.Perfil;
@@ -39,7 +40,8 @@ class GestaoUsuariosTest extends TesteIntegracao {
     }
 
     // A chave de emergência continua: sem nenhum administrador ativo, o
-    // administrador inicial da configuração (IPAM_ADMIN_INICIAL=teste) entra e é promovido.
+    // administrador inicial da configuração (IPAM_ADMIN_INICIAL=teste) entra e é
+    // promovido.
     @Test
     void administradorInicialEPromovidoQuandoNaoHaNenhum() {
         assertThat(usuarioService.perfilVigente("teste")).contains(Perfil.ADMINISTRACAO);
@@ -186,4 +188,46 @@ class GestaoUsuariosTest extends TesteIntegracao {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.codigo").value("DESATIVADO"));
     }
+
+    @Test
+    void administradorCadastraUsuarioQuePassaAAcessar() throws Exception {
+        usuario("ana", Perfil.ADMINISTRACAO);
+
+        usuarioService.cadastrar("Novato", Perfil.LEITURA, "Entrou na equipe de redes", "ana");
+
+        mvc.perform(get("/api/auth/sessao").with(user("novato")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.perfil").value("LEITURA"));
+        RegistroAuditoriaResponse registro = usuarioService.listarAuditoria().get(0);
+        assertThat(registro.acao()).isEqualTo(AcaoAuditoria.REGISTRO);
+        assertThat(registro.autor()).isEqualTo("ana");
+        assertThat(registro.usuarioAlvo()).isEqualTo("novato");
+    }
+
+    @Test
+    void naoCadastraLoginRepetidoNemInvalido() {
+        usuario("ana", Perfil.ADMINISTRACAO);
+
+        assertThatThrownBy(() -> usuarioService.cadastrar("ana", Perfil.LEITURA, MOTIVO, "ana"))
+                .isInstanceOf(ConflitoException.class);
+        assertThatThrownBy(() -> usuarioService.cadastrar("<script>", Perfil.LEITURA, MOTIVO, "ana"))
+                .isInstanceOf(DadoInvalidoException.class);
+    }
+
+    @Test
+    void somenteAdministracaoCadastraUsuarios() throws Exception {
+        usuario("ana", Perfil.ADMINISTRACAO);
+        usuario("operador", Perfil.OPERACAO);
+        String corpo = """
+                {"login": "novato", "perfil": "LEITURA", "motivo": "Entrou na equipe"}
+                """;
+
+        mvc.perform(post("/api/usuarios").with(user("operador")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/usuarios").with(user("ana")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().isCreated());
+    }
+
 }

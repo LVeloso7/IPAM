@@ -10,5 +10,5 @@ public record QualidadeResponse(
         long subRedesSemIps,
         long ipsNuncaVistos,
         long ipsSemAtividade,
-        long ipsAtivosNaoCadastrados) {
+        long ipsDescobertos) {
 }

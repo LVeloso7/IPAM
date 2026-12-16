@@ -102,7 +102,7 @@ class ExclusaoTest extends TesteIntegracao {
         Long a = dominio("A");
         Long b = dominio("B");
         Long vlanDeA = vlan(a, 110, "VPN_TRANSITO");
-        subRedeService.criar(vrf, b, "10.5.0.0/30", vlanDeA, null, null, USUARIO);
+        subRedeService.criar(vrf, b, "10.5.0.0/30", vlanDeA, null, USUARIO);
 
         mvc.perform(get("/api/dominios/{id}/exclusao", a).with(user("admin")))
                 .andExpect(jsonPath("$.podeExcluir").value(false))

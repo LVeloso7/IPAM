@@ -56,6 +56,11 @@ public class EnderecoIp {
     @Column(name = "responsavel", length = 100)
     private String responsavel;
 
+    // Cadastros novos são sempre MANUAL; DESCOBERTO só entra pela coleta, direto no banco.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origem", nullable = false, length = 20)
+    private OrigemIp origem = OrigemIp.MANUAL;
+
     @Column(name = "descricao", columnDefinition = "text")
     private String descricao;
 
@@ -100,6 +105,8 @@ public class EnderecoIp {
         this.descricao = descricao;
         this.atualizadoPor = usuario;
         this.atualizadoEm = Instant.now();
+        // Revisado por uma pessoa: deixa de ser descoberto e não expira mais.
+        this.origem = OrigemIp.MANUAL;
     }
 
     public Long getId() {
@@ -156,5 +163,9 @@ public class EnderecoIp {
 
     public String getResponsavel() {
         return responsavel;
+    }
+
+    public OrigemIp getOrigem() {
+        return origem;
     }
 }

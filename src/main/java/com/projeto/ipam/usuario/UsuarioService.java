@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,6 +25,9 @@ public class UsuarioService {
     private static final Logger log = LoggerFactory.getLogger(UsuarioService.class);
     private static final String SISTEMA = "sistema";
 
+    // Login de rede ou UPN do Entra ID (nome@dominio). Já chega normalizado em minúsculas.
+    private static final Pattern LOGIN_VALIDO = Pattern.compile("[a-z0-9][a-z0-9._@-]{1,254}");
+
     private final UsuarioRepository repository;
     private final RegistroAuditoriaRepository auditoriaRepository;
     private final String administradorInicial;
@@ -40,8 +44,8 @@ public class UsuarioService {
     // Usado a cada requisição autenticada
     // ---------------------------------------------------------------
 
-    // O perfil vigente do usuário, criando o cadastro no primeiro acesso.
-    // Vazio quando o usuário está desativado.
+    // O perfil vigente do usuário. Vazio quando ele não tem cadastro ou está
+    // desativado: nos dois casos, o acesso é recusado.
     @Transactional
     public Optional<Perfil> perfilVigente(String loginAutenticado) {
         String login = normalizarLogin(loginAutenticado);
@@ -78,6 +82,23 @@ public class UsuarioService {
     // ---------------------------------------------------------------
     // Alterações feitas por um administrador
     // ---------------------------------------------------------------
+
+    // A única forma de dar acesso a alguém: sem cadastro, ninguém entra.
+    @Transactional
+    public UsuarioResponse cadastrar(String loginInformado, Perfil perfil, String motivo, String autor) {
+        String login = normalizarLogin(loginInformado);
+        if (!LOGIN_VALIDO.matcher(login).matches()) {
+            throw new DadoInvalidoException("Login inválido: use letras, números, ponto, hífen, sublinhado ou @.");
+        }
+        // INSERT ... ON CONFLICT DO NOTHING: dois cadastros simultâneos do mesmo login
+        // não quebram com erro de banco; o segundo recebe o conflito.
+        if (repository.inserirSeAusente(login, perfil.name()) == 0) {
+            throw new ConflitoException("Já existe um usuário com o login " + login + ".");
+        }
+        Usuario usuario = repository.findByLogin(login).orElseThrow();
+        auditar(autor, login, AcaoAuditoria.REGISTRO, null, perfil.name(), motivo);
+        return UsuarioResponse.de(usuario);
+    }
 
     @Transactional
     public UsuarioResponse alterarPerfil(Long id, Perfil novo, String motivo, String autor) {

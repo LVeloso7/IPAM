@@ -207,9 +207,9 @@ BEGIN
   END IF;
 END $$;
 
-INSERT INTO sub_rede (vrf_id, dominio_id, cidr, vlan_id, unidade, descricao, criado_por)
+INSERT INTO sub_rede (vrf_id, dominio_id, cidr, vlan_id, descricao, criado_por)
 SELECT (SELECT id FROM vrf WHERE nome = 'Global'),
-       s.dominio_id, s.cidr, s.vlan_id, s.unidade, s.descricao, 'importacao-phpipam'
+       s.dominio_id, s.cidr, s.vlan_id, s.descricao, 'importacao-phpipam'
 FROM t_subrede_resolvida s
 ORDER BY s.origem;
 
@@ -299,8 +299,6 @@ UNION ALL SELECT '  descrição acima de 2000 caracteres', count(*) FROM enderec
 SELECT btrim(dado->>'vlan') AS valor, count(*) FROM importacao.bruto_subredes
 WHERE btrim(dado->>'vlan') !~ '^\d+$' GROUP BY 1 ORDER BY 2 DESC;
 
-\echo '== Unidades'
-SELECT COALESCE(unidade, '(nenhuma)') AS unidade, count(*) FROM sub_rede GROUP BY 1 ORDER BY 2 DESC;
 
 \echo '== VLANs repetidas que foram juntadas com nomes diferentes'
 SELECT d.nome AS dominio, f.numero, f.nome AS nome_mantido, f.descricao

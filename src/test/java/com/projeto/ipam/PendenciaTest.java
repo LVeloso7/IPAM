@@ -60,7 +60,7 @@ class PendenciaTest extends TesteIntegracao {
                 TipoPendencia.IPS_PARA_REVISAR, QualidadeResponse::ipsParaRevisar,
                 TipoPendencia.IPS_NUNCA_VISTOS, QualidadeResponse::ipsNuncaVistos,
                 TipoPendencia.IPS_SEM_ATIVIDADE, QualidadeResponse::ipsSemAtividade,
-                TipoPendencia.IPS_ATIVOS_NAO_CADASTRADOS, QualidadeResponse::ipsAtivosNaoCadastrados);
+                TipoPendencia.IPS_DESCOBERTOS, QualidadeResponse::ipsDescobertos);
 
         // Cobre todos os tipos: um tipo novo sem campo no painel faz o teste falhar.
         assertThat(campos.keySet()).containsExactlyInAnyOrder(TipoPendencia.values());

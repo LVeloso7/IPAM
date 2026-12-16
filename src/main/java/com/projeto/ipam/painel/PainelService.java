@@ -122,7 +122,7 @@ public class PainelService {
                 pendencias.contar(TipoPendencia.SUB_REDES_SEM_IPS),
                 pendencias.contar(TipoPendencia.IPS_NUNCA_VISTOS),
                 pendencias.contar(TipoPendencia.IPS_SEM_ATIVIDADE),
-                pendencias.contar(TipoPendencia.IPS_ATIVOS_NAO_CADASTRADOS));
+                pendencias.contar(TipoPendencia.IPS_DESCOBERTOS));
     }
 
     // Mesmo formato do restante do sistema: percentual de 0 a 100.

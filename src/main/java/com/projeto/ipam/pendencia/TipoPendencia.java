@@ -16,41 +16,39 @@ public enum TipoPendencia {
 
     SUB_REDES_SEM_VLAN(Alvo.SUB_REDE, "s.vlan_id IS NULL"),
 
-    // Considera os IPs das filhas: um bloco que só contém sub-redes com IPs não
-    // está vazio.
+    // Considera os IPs das filhas: um bloco que só contém sub-redes com IPs não está vazio.
     SUB_REDES_SEM_IPS(Alvo.SUB_REDE, """
             NOT EXISTS (SELECT 1 FROM endereco_ip x
                         JOIN sub_rede d ON d.id = x.sub_rede_id
                         WHERE d.vrf_id = s.vrf_id AND d.cidr <<= s.cidr)"""),
 
-    IPS_SEM_HOSTNAME(Alvo.IP, "i.hostname IS NULL"),
+    // Os descobertos ficam de fora: já aparecem na pendência própria deles.
+    IPS_SEM_HOSTNAME(Alvo.IP, "i.hostname IS NULL AND i.origem = 'MANUAL'"),
 
-    IPS_SEM_RESPONSAVEL(Alvo.IP, "i.responsavel IS NULL"),
+    IPS_SEM_RESPONSAVEL(Alvo.IP, "i.responsavel IS NULL AND i.origem = 'MANUAL'"),
 
     IPS_PARA_REVISAR(Alvo.IP, "i.descricao LIKE '%Identificação no phpIPAM:%'"),
 
+    // Cadastrados pela coleta e ainda não revisados por ninguém.
+    IPS_DESCOBERTOS(Alvo.IP, "i.origem = 'DESCOBERTO'"),
+
     IPS_NUNCA_VISTOS(Alvo.IP, Trechos.IP_MONITORAVEL + " AND " + Trechos.HA_COLETA + """
-            AND NOT EXISTS (SELECT 1 FROM atividade_ip a WHERE a.endereco = i.endereco)"""),
+             AND NOT EXISTS (SELECT 1 FROM atividade_ip a WHERE a.endereco = i.endereco)"""),
 
     IPS_SEM_ATIVIDADE(Alvo.IP, Trechos.IP_MONITORAVEL + " AND " + Trechos.HA_COLETA + """
-            AND EXISTS (SELECT 1 FROM atividade_ip a
-                        WHERE a.endereco = i.endereco AND a.ultimo_visto < now() - interval '30 days')"""),
+             AND EXISTS (SELECT 1 FROM atividade_ip a
+                         WHERE a.endereco = i.endereco AND a.ultimo_visto < now() - interval '30 days')""");
 
-    IPS_ATIVOS_NAO_CADASTRADOS(Alvo.ATIVIDADE, """
-            a.ultimo_visto >= now() - interval '30 days'
-            AND NOT EXISTS (SELECT 1 FROM endereco_ip i
-                            WHERE i.vrf_id = s.vrf_id AND i.endereco = a.endereco)""");
+    // ATIVIDADE: IPs vistos no tráfego, sem cadastro. Nenhuma pendência usa hoje
+    // (a coleta cadastra os vistos sozinha), mas a listagem continua pronta.
+    public enum Alvo { SUB_REDE, IP, ATIVIDADE }
 
-    public enum Alvo {
-        SUB_REDE, IP, ATIVIDADE
-    }
-
-    private final Alvo alvo;
-    private final String condicao;
-
+    /*
+     * Trechos reaproveitados. Ficam numa classe aninhada porque as constantes
+     * do enum são criadas antes dos campos estáticos do próprio enum.
+     */
     private static final class Trechos {
-        // Só o que a coleta procura: IPv4 nas faixas privadas (padrão de
-        // ipam.fortianalyzer.faixas).
+        // Só o que a coleta procura: IPv4 nas faixas privadas (padrão de ipam.fortianalyzer.faixas).
         // Gateway (o próprio FortiGate) e reservado não geram tráfego de origem.
         static final String IP_MONITORAVEL = """
                 family(i.endereco) = 4 AND NOT i.gateway AND i.status <> 'RESERVADO'
@@ -62,6 +60,9 @@ public enum TipoPendencia {
                 EXISTS (SELECT 1 FROM coleta_atividade c
                         WHERE c.origem = 'AGENDADA' AND c.situacao = 'CONCLUIDA')""";
     }
+
+    private final Alvo alvo;
+    private final String condicao;
 
     TipoPendencia(Alvo alvo, String condicao) {
         this.alvo = alvo;
@@ -75,5 +76,4 @@ public enum TipoPendencia {
     String condicao() {
         return condicao;
     }
-
 }
