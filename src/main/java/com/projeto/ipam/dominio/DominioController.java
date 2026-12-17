@@ -50,8 +50,9 @@ public class DominioController {
     }
 
     @PutMapping("/{id}")
-    public DominioResponse atualizar(@PathVariable Long id, @Valid @RequestBody DominioRequest req) {
-        return DominioResponse.de(service.atualizar(id, req.nome(), req.descricao()));
+    public DominioResponse atualizar(@PathVariable Long id, @Valid @RequestBody DominioRequest req,
+            Authentication autenticacao) {
+        return DominioResponse.de(service.atualizar(id, req.nome(), req.descricao(), autenticacao.getName()));
     }
 
     @GetMapping("/{id}/exclusao")

@@ -17,6 +17,8 @@ import com.projeto.ipam.vlan.AplicadorVlanPadrao;
 import com.projeto.ipam.vlan.Vlan;
 import com.projeto.ipam.exclusao.AuditoriaExclusaoService;
 import com.projeto.ipam.exclusao.TipoExclusao;
+import com.projeto.ipam.historico.AuditoriaAlteracaoService;
+import com.projeto.ipam.historico.TipoAlteracao;
 
 @Service
 @Transactional(readOnly = true)
@@ -27,14 +29,17 @@ public class DominioService {
     private final VlanRepository vlanRepository;
     private final AplicadorVlanPadrao aplicadorVlanPadrao;
     private final AuditoriaExclusaoService auditoriaExclusao;
+    private final AuditoriaAlteracaoService auditoriaAlteracao;
 
     public DominioService(DominioRepository repository, SubRedeRepository subRedeRepository,
-            VlanRepository vlanRepository, AplicadorVlanPadrao aplicadorVlanPadrao, AuditoriaExclusaoService auditoriaExclusao) {
+            VlanRepository vlanRepository, AplicadorVlanPadrao aplicadorVlanPadrao,
+            AuditoriaExclusaoService auditoriaExclusao, AuditoriaAlteracaoService auditoriaAlteracao) {
         this.repository = repository;
         this.subRedeRepository = subRedeRepository;
         this.vlanRepository = vlanRepository;
         this.aplicadorVlanPadrao = aplicadorVlanPadrao;
         this.auditoriaExclusao = auditoriaExclusao;
+        this.auditoriaAlteracao = auditoriaAlteracao;
     }
 
     public List<Dominio> listar() {
@@ -58,17 +63,27 @@ public class DominioService {
     }
 
     @Transactional
-    public Dominio atualizar(Long id, String nome, String descricao) {
+    public Dominio atualizar(Long id, String nome, String descricao, String autor) {
         Dominio dominio = buscarPorId(id);
         String nomeLimpo = Textos.normalizar(nome);
+        String descricaoLimpa = Textos.normalizar(descricao);
         if (repository.existsByNomeIgnoreCaseAndIdNot(nomeLimpo, id)) {
             throw new ConflitoException("Já existe outro domínio com o nome '" + nomeLimpo + "'");
         }
-        dominio.atualizar(nomeLimpo, Textos.normalizar(descricao));
+
+        // Guarda os valores antes de alterar: é o "de" do histórico.
+        String nomeAnterior = dominio.getNome();
+        String descricaoAnterior = dominio.getDescricao();
+        dominio.atualizar(nomeLimpo, descricaoLimpa);
+
+        auditoriaAlteracao.registrar(autor, TipoAlteracao.DOMINIO, id, nomeLimpo,
+                "nome", nomeAnterior, nomeLimpo);
+        auditoriaAlteracao.registrar(autor, TipoAlteracao.DOMINIO, id, nomeLimpo,
+                "descricao", descricaoAnterior, descricaoLimpa);
         return dominio;
     }
 
-        public PreviaExclusaoDominio previaExclusao(Long id) {
+    public PreviaExclusaoDominio previaExclusao(Long id) {
         Dominio dominio = buscarPorId(id);
         long subRedes = subRedeRepository.countByDominioId(id);
         List<String> emUso = vlanRepository.listarUsadasPorOutrosDominios(id).stream()

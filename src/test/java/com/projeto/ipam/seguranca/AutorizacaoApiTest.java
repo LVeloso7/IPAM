@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,7 +41,7 @@ class AutorizacaoApiTest extends TesteIntegracao {
         mvc.perform(get("/api/vrfs").with(user("leitor"))).andExpect(status().isOk());
 
         mvc.perform(post("/api/vrfs/{vrfId}/sub-redes", vrf).with(user("leitor")).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content(novaSubRede("10.0.5.0/24")))
+                .contentType(MediaType.APPLICATION_JSON).content(novaSubRede("10.0.5.0/24")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.codigo").value("PERFIL"));
     }
@@ -48,7 +49,7 @@ class AutorizacaoApiTest extends TesteIntegracao {
     @Test
     void operacaoCadastraSubRedeMasNaoExclui() throws Exception {
         mvc.perform(post("/api/vrfs/{vrfId}/sub-redes", vrf).with(user("operador")).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content(novaSubRede("10.0.5.0/24")))
+                .contentType(MediaType.APPLICATION_JSON).content(novaSubRede("10.0.5.0/24")))
                 .andExpect(status().isCreated());
 
         Long id = subRede(vrf, dominio, "10.0.6.0/24").id();
@@ -66,17 +67,17 @@ class AutorizacaoApiTest extends TesteIntegracao {
     @Test
     void operacaoNaoCriaDominioNemAlteraOCatalogo() throws Exception {
         mvc.perform(post("/api/dominios").with(user("operador")).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content("""
-                                {"nome": "Novo domínio"}
-                                """))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"nome": "Novo domínio"}
+                        """))
                 .andExpect(status().isForbidden());
 
         mvc.perform(get("/api/vlans-padrao").with(user("operador"))).andExpect(status().isOk());
 
         mvc.perform(post("/api/vlans-padrao").with(user("operador")).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content("""
-                                {"numero": 5, "nome": "TI"}
-                                """))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"numero": 5, "nome": "TI"}
+                        """))
                 .andExpect(status().isForbidden());
     }
 
@@ -87,7 +88,8 @@ class AutorizacaoApiTest extends TesteIntegracao {
         mvc.perform(get("/api/usuarios").with(user("admin"))).andExpect(status().isOk());
     }
 
-    // Autenticado, mas sem cadastro no IPAM: não chega nem à sessão (a tela inicial).
+    // Autenticado, mas sem cadastro no IPAM: não chega nem à sessão (a tela
+    // inicial).
     @Test
     void primeiroAcessoSemCadastroEhRecusado() throws Exception {
         mvc.perform(get("/api/auth/sessao").with(user("novato")))
@@ -95,5 +97,21 @@ class AutorizacaoApiTest extends TesteIntegracao {
                 .andExpect(jsonPath("$.codigo").value("DESATIVADO"));
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM usuario WHERE login = 'novato'", Long.class)).isZero();
+    }
+
+    @Test
+    void somenteAdministracaoRenomeiaDominio() throws Exception {
+        String corpo = """
+                {"nome": "Comercial Norte", "descricao": null}
+                """;
+
+        mvc.perform(put("/api/dominios/{id}", dominio).with(user("operador")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(put("/api/dominios/{id}", dominio).with(user("admin")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nome").value("Comercial Norte"));
     }
 }

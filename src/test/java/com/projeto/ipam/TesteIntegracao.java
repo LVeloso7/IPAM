@@ -56,7 +56,7 @@ public abstract class TesteIntegracao {
     @BeforeEach
     void limparBanco() {
         jdbc.execute("""
-                TRUNCATE atividade_ip, coleta_atividade, auditoria_exclusao, auditoria_acesso, usuario,
+                TRUNCATE atividade_ip, coleta_atividade, auditoria_exclusao, auditoria_alteracao, auditoria_acesso, usuario,
                 endereco_ip, sub_rede, vlan, vlan_padrao, dominio, vrf
                 """);
     }

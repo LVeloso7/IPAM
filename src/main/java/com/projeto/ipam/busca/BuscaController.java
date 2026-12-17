@@ -10,13 +10,21 @@ import org.springframework.web.bind.annotation.RestController;
 public class BuscaController {
 
     private final BuscaService service;
+    private final FichaIpService fichaIpService;
 
-    public BuscaController(BuscaService service) {
+    public BuscaController(BuscaService service, FichaIpService fichaIpService) {
         this.service = service;
+        this.fichaIpService = fichaIpService;
     }
 
     @GetMapping
     public ResultadoBusca buscar(@RequestParam("q") String termo) {
         return service.buscar(termo);
+    }
+
+    // O IP vai como parâmetro, e não no caminho: os ":" do IPv6 ficam sem ambiguidade.
+    @GetMapping("/ip")
+    public FichaIpResponse ficha(@RequestParam("endereco") String endereco) {
+        return fichaIpService.ficha(endereco);
     }
 }

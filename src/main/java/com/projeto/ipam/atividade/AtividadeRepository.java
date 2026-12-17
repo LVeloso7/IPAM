@@ -30,9 +30,10 @@ public class AtividadeRepository {
      * Regras do registro:
      * - IP fora de qualquer sub-rede cadastrada é descartado (WHERE EXISTS).
      * - primeiro_visto só recua e ultimo_visto só avança: uma janela antiga
-     *   processada depois (reprocessamento, atraso) nunca "rejuvenesce" um IP.
+     * processada depois (reprocessamento, atraso) nunca "rejuvenesce" um IP.
      * - Os detalhes (FortiGate, hostname, MACs...) só mudam com uma observação
-     *   tão recente quanto a guardada. Hostname e MACs ausentes não apagam os conhecidos.
+     * tão recente quanto a guardada. Hostname e MACs ausentes não apagam os
+     * conhecidos.
      */
     private static final String REGISTRAR = """
             INSERT INTO atividade_ip AS a (endereco, primeiro_visto, ultimo_visto, fortigates,
@@ -63,8 +64,10 @@ public class AtividadeRepository {
      * Cadastra como DESCOBERTO cada IP visto nos últimos 30 dias que ainda não está
      * cadastrado, na sub-rede mais específica que o contém. Endereço de rede e de
      * broadcast ficam de fora (as mesmas regras do cadastro manual).
-     * ON CONFLICT: se alguém cadastrar o mesmo IP ao mesmo tempo, vale o cadastro manual.
-     * Hoje há uma VRF só; com várias, a mesma faixa em duas VRFs precisaria de regra própria.
+     * ON CONFLICT: se alguém cadastrar o mesmo IP ao mesmo tempo, vale o cadastro
+     * manual.
+     * Hoje há uma VRF só; com várias, a mesma faixa em duas VRFs precisaria de
+     * regra própria.
      */
     private static final String DESCOBRIR = """
             INSERT INTO endereco_ip (sub_rede_id, vrf_id, endereco, mac, status, gateway, origem, criado_por)
@@ -110,7 +113,8 @@ public class AtividadeRepository {
      * Registra o que foi visto numa janela de coleta. A precisão é a da janela:
      * o IP foi visto em algum momento entre o início e o fim dela.
      *
-     * @return quantos IPs foram registrados (os de dentro das sub-redes cadastradas)
+     * @return quantos IPs foram registrados (os de dentro das sub-redes
+     *         cadastradas)
      */
     public int registrar(List<AtividadeObservada> observacoes, Instant inicioJanela, Instant fimJanela) {
         if (observacoes.isEmpty()) {
@@ -149,7 +153,10 @@ public class AtividadeRepository {
         return jdbc.update(DESCOBRIR);
     }
 
-    /** @return quantos descobertos foram removidos (zero se a coleta não está saudável) */
+    /**
+     * @return quantos descobertos foram removidos (zero se a coleta não está
+     *         saudável)
+     */
     public int expirarDescobertos() {
         return jdbc.update(EXPIRAR, COLETAS_MINIMAS_7_DIAS);
     }
@@ -159,7 +166,10 @@ public class AtividadeRepository {
                 .stream().findFirst();
     }
 
-    /* IPs vistos cujo lugar mais específico é esta sub-rede (os de uma filha ficam na filha). */
+    /*
+     * IPs vistos cujo lugar mais específico é esta sub-rede (os de uma filha ficam
+     * na filha).
+     */
     public List<AtividadeIpResponse> listarDaSubRede(long subRedeId) {
         return jdbc.query("""
                 SELECT host(a.endereco) AS endereco, a.primeiro_visto, a.ultimo_visto, a.sessoes,
@@ -171,14 +181,34 @@ public class AtividadeRepository {
                  ORDER BY a.endereco
                  LIMIT 5000
                 """, (rs, n) -> new AtividadeIpResponse(
-                        rs.getString("endereco"),
-                        rs.getObject("primeiro_visto", OffsetDateTime.class),
-                        rs.getObject("ultimo_visto", OffsetDateTime.class),
-                        rs.getLong("sessoes"),
-                        rs.getString("hostname"),
-                        lista(rs, "macs"),
-                        lista(rs, "tipos_dispositivo")),
+                rs.getString("endereco"),
+                rs.getObject("primeiro_visto", OffsetDateTime.class),
+                rs.getObject("ultimo_visto", OffsetDateTime.class),
+                rs.getLong("sessoes"),
+                rs.getString("hostname"),
+                lista(rs, "macs"),
+                lista(rs, "tipos_dispositivo")),
                 subRedeId);
+    }
+
+    /* Tudo o que a coleta sabe sobre um IP, para a ficha. */
+    public Optional<AtividadeDetalheResponse> buscar(String endereco) {
+        return jdbc.query("""
+                SELECT host(endereco) AS endereco, primeiro_visto, ultimo_visto, sessoes, hostname,
+                       CAST(macs AS text[]) AS macs, tipos_dispositivo, fortigates, interface_origem
+                  FROM atividade_ip
+                 WHERE endereco = CAST(? AS inet)
+                """, (rs, n) -> new AtividadeDetalheResponse(
+                rs.getString("endereco"),
+                rs.getObject("primeiro_visto", OffsetDateTime.class),
+                rs.getObject("ultimo_visto", OffsetDateTime.class),
+                rs.getLong("sessoes"),
+                rs.getString("hostname"),
+                lista(rs, "macs"),
+                lista(rs, "tipos_dispositivo"),
+                lista(rs, "fortigates"),
+                rs.getString("interface_origem")),
+                endereco).stream().findFirst();
     }
 
     private static List<String> lista(ResultSet rs, String coluna) throws SQLException {
