@@ -193,24 +193,32 @@ class GestaoUsuariosTest extends TesteIntegracao {
     void administradorCadastraUsuarioQuePassaAAcessar() throws Exception {
         usuario("ana", Perfil.ADMINISTRACAO);
 
-        usuarioService.cadastrar("Novato", Perfil.LEITURA, "Entrou na equipe de redes", "ana");
+        usuarioService.cadastrar("Novato@AcoCearense.com.br", Perfil.LEITURA, "ana");
 
-        mvc.perform(get("/api/auth/sessao").with(user("novato")))
+        mvc.perform(get("/api/auth/sessao").with(user("novato@acocearense.com.br")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.perfil").value("LEITURA"));
         RegistroAuditoriaResponse registro = usuarioService.listarAuditoria().get(0);
         assertThat(registro.acao()).isEqualTo(AcaoAuditoria.REGISTRO);
         assertThat(registro.autor()).isEqualTo("ana");
-        assertThat(registro.usuarioAlvo()).isEqualTo("novato");
+        assertThat(registro.usuarioAlvo()).isEqualTo("novato@acocearense.com.br");
     }
 
     @Test
-    void naoCadastraLoginRepetidoNemInvalido() {
+    void soAceitaEmailCorporativoNovoEValido() {
         usuario("ana", Perfil.ADMINISTRACAO);
+        usuarioService.cadastrar("pessoa@sinobras.com.br", Perfil.LEITURA, "ana");
 
-        assertThatThrownBy(() -> usuarioService.cadastrar("ana", Perfil.LEITURA, MOTIVO, "ana"))
+        assertThatThrownBy(() -> usuarioService.cadastrar("pessoa@sinobras.com.br", Perfil.LEITURA, "ana"))
                 .isInstanceOf(ConflitoException.class);
-        assertThatThrownBy(() -> usuarioService.cadastrar("<script>", Perfil.LEITURA, MOTIVO, "ana"))
+        assertThatThrownBy(() -> usuarioService.cadastrar("pessoa@gmail.com", Perfil.LEITURA, "ana"))
+                .isInstanceOf(DadoInvalidoException.class)
+                .hasMessageContaining("@acocearense.com.br");
+        assertThatThrownBy(() -> usuarioService.cadastrar("<script>", Perfil.LEITURA, "ana"))
+                .isInstanceOf(DadoInvalidoException.class);
+        // O domínio precisa ser exatamente o corporativo, e não apenas terminar com
+        // ele.
+        assertThatThrownBy(() -> usuarioService.cadastrar("x@falso-sinobras.com.br", Perfil.LEITURA, "ana"))
                 .isInstanceOf(DadoInvalidoException.class);
     }
 
@@ -219,7 +227,7 @@ class GestaoUsuariosTest extends TesteIntegracao {
         usuario("ana", Perfil.ADMINISTRACAO);
         usuario("operador", Perfil.OPERACAO);
         String corpo = """
-                {"login": "novato", "perfil": "LEITURA", "motivo": "Entrou na equipe"}
+                {"email": "novato@acocearense.com.br", "perfil": "LEITURA"}
                 """;
 
         mvc.perform(post("/api/usuarios").with(user("operador")).with(csrf())

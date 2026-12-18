@@ -44,7 +44,10 @@ public class ColetorAtividade {
         return parametros;
     }
 
-    /** Coleta a hora cheia anterior a "agora". Vazio se outra coleta agendada estiver em andamento. */
+    /**
+     * Coleta a hora cheia anterior a "agora". Vazio se outra coleta agendada
+     * estiver em andamento.
+     */
     public Optional<ResumoColeta> coletarAgendada(Instant agora) {
         Instant fim = agora.truncatedTo(ChronoUnit.HOURS);
         Instant inicio = fim.minus(1, ChronoUnit.HOURS);
@@ -58,9 +61,17 @@ public class ColetorAtividade {
                 .map(id -> executar(id, parametros.faixas(), inicio, fim, parametros.maximoConsultas(), true));
     }
 
-    /** Executa uma coleta sob demanda já registrada (o registro garante as regras de frequência). */
+    /**
+     * Executa uma coleta sob demanda já registrada (o registro garante as regras de
+     * frequência).
+     */
     public ResumoColeta executarSobDemanda(long id, FaixaIpv4 faixa, Instant inicio, Instant fim) {
         return executar(id, List.of(faixa), inicio, fim, parametros.maximoConsultasSobDemanda(), false);
+    }
+
+    /** Uma janela da coleta retroativa: todas as faixas, sem expirar ninguém. */
+    public ResumoColeta executarRetroativa(long id, Instant inicio, Instant fim) {
+        return executar(id, parametros.faixas(), inicio, fim, parametros.maximoConsultas(), false);
     }
 
     private ResumoColeta executar(long id, List<FaixaIpv4> faixas, Instant inicio, Instant fim,
@@ -98,7 +109,7 @@ public class ColetorAtividade {
                                 .map(InterpretadorTopSources::interpretar)
                                 .flatMap(Optional::stream)
                                 .toList());
-                recebidos += observacoes.size();   // IPs distintos e válidos, não linhas
+                recebidos += observacoes.size(); // IPs distintos e válidos, não linhas
                 registrados += atividades.registrar(observacoes, inicio, fim);
 
                 // Só a faixa e as contagens: nenhum IP vai para o log.
@@ -123,7 +134,7 @@ public class ColetorAtividade {
     }
 
     private List<LinhaTopSources> consultarComTentativas(FaixaIpv4 faixa, Instant inicio, Instant fim) {
-        for (int tentativa = 1; ; tentativa++) {
+        for (int tentativa = 1;; tentativa++) {
             try {
                 return fortiAnalyzer.topSources(faixa, inicio, fim);
             } catch (RuntimeException e) {
@@ -137,7 +148,8 @@ public class ColetorAtividade {
         }
     }
 
-    // A mensagem vai para o banco: sem caracteres de controle e com tamanho limitado.
+    // A mensagem vai para o banco: sem caracteres de controle e com tamanho
+    // limitado.
     private static String mensagem(RuntimeException e) {
         String texto = e.getClass().getSimpleName() + ": " + Objects.toString(e.getMessage(), "");
         texto = texto.replaceAll("\\p{Cntrl}", " ");

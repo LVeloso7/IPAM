@@ -27,7 +27,9 @@ public class RegistroColetaRepository {
         this.jdbc = jdbc;
     }
 
-    /* Coleta "em andamento" sem sinal de vida recente: morreu junto com o processo. */
+    /*
+     * Coleta "em andamento" sem sinal de vida recente: morreu junto com o processo.
+     */
     public int encerrarInterrompidas(Duration semSinal) {
         return jdbc.update("""
                 UPDATE coleta_atividade
@@ -38,7 +40,10 @@ public class RegistroColetaRepository {
                 """, (int) semSinal.toSeconds());
     }
 
-    /* Vazio quando já existe uma coleta agendada em andamento (índice único parcial). */
+    /*
+     * Vazio quando já existe uma coleta agendada em andamento (índice único
+     * parcial).
+     */
     public Optional<Long> iniciarAgendada(Instant inicio, Instant fim) {
         try {
             return Optional.ofNullable(jdbc.queryForObject("""
@@ -52,9 +57,27 @@ public class RegistroColetaRepository {
     }
 
     /*
-     * Abre uma coleta sob demanda, verificando o intervalo mínimo na mesma instrução
+     * Uma janela da coleta retroativa. Vazio se outra janela retroativa estiver em
+     * andamento.
+     */
+    public Optional<Long> iniciarRetroativa(String usuario, Instant inicio, Instant fim) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject("""
+                    INSERT INTO coleta_atividade (origem, solicitada_por, janela_inicio, janela_fim, situacao)
+                    VALUES ('RETROATIVA', ?, ?, ?, 'EM_ANDAMENTO')
+                    RETURNING id
+                    """, Long.class, usuario, inicio.atOffset(ZoneOffset.UTC), fim.atOffset(ZoneOffset.UTC)));
+        } catch (DuplicateKeyException outraEmAndamento) {
+            return Optional.empty();
+        }
+    }
+
+    /*
+     * Abre uma coleta sob demanda, verificando o intervalo mínimo na mesma
+     * instrução
      * (sem janela entre conferir e gravar). Vazio: a faixa foi atualizada há pouco.
-     * DuplicateKeyException: outra coleta sob demanda está em andamento (índice único).
+     * DuplicateKeyException: outra coleta sob demanda está em andamento (índice
+     * único).
      */
     public Optional<Long> iniciarSobDemanda(String usuario, FaixaIpv4 faixa, Instant inicio, Instant fim,
             Duration intervaloMinimo) {
@@ -100,7 +123,10 @@ public class RegistroColetaRepository {
                 RegistroColetaRepository::mapear, limite);
     }
 
-    /* Última coleta concluída que cobriu a sub-rede: a agendada ou uma sob demanda dela. */
+    /*
+     * Última coleta concluída que cobriu a sub-rede: a agendada ou uma sob demanda
+     * dela.
+     */
     public Optional<ColetaResponse> ultimaConcluida(String cidr) {
         return jdbc.query("SELECT " + COLUNAS + """
                  FROM coleta_atividade

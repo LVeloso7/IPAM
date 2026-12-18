@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,21 +27,27 @@ public class UsuarioService {
     private static final Logger log = LoggerFactory.getLogger(UsuarioService.class);
     private static final String SISTEMA = "sistema";
 
-    // Login de rede ou UPN do Entra ID (nome@dominio). Já chega normalizado em minúsculas.
-    private static final Pattern LOGIN_VALIDO = Pattern.compile("[a-z0-9][a-z0-9._@-]{1,254}");
+    // E-mail corporativo, já normalizado em minúsculas. O domínio é conferido à
+    // parte.
+    private static final Pattern EMAIL = Pattern.compile("[a-z0-9][a-z0-9._+-]{0,63}@([a-z0-9-]+\\.)+[a-z]{2,}");
 
     private final UsuarioRepository repository;
     private final RegistroAuditoriaRepository auditoriaRepository;
     private final String administradorInicial;
+    private final Set<String> dominiosPermitidos;
 
     public UsuarioService(UsuarioRepository repository,
             RegistroAuditoriaRepository auditoriaRepository,
-            @Value("${IPAM_ADMIN_INICIAL:}") String administradorInicial) {
+            @Value("${IPAM_ADMIN_INICIAL:}") String administradorInicial,
+            @Value("${ipam.usuarios.dominios-permitidos:acocearense.com.br,sinobras.com.br}") List<String> dominios) {
         this.repository = repository;
         this.auditoriaRepository = auditoriaRepository;
         this.administradorInicial = normalizarLogin(administradorInicial);
+        this.dominiosPermitidos = dominios.stream()
+                .map(UsuarioService::normalizarLogin)
+                .filter(d -> !d.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
     }
-
     // ---------------------------------------------------------------
     // Usado a cada requisição autenticada
     // ---------------------------------------------------------------
@@ -82,21 +90,25 @@ public class UsuarioService {
     // ---------------------------------------------------------------
     // Alterações feitas por um administrador
     // ---------------------------------------------------------------
-
     // A única forma de dar acesso a alguém: sem cadastro, ninguém entra.
     @Transactional
-    public UsuarioResponse cadastrar(String loginInformado, Perfil perfil, String motivo, String autor) {
-        String login = normalizarLogin(loginInformado);
-        if (!LOGIN_VALIDO.matcher(login).matches()) {
-            throw new DadoInvalidoException("Login inválido: use letras, números, ponto, hífen, sublinhado ou @.");
+    public UsuarioResponse cadastrar(String emailInformado, Perfil perfil, String autor) {
+        String email = normalizarLogin(emailInformado);
+        if (email.length() > 255 || !EMAIL.matcher(email).matches()) {
+            throw new DadoInvalidoException("Informe um e-mail válido.");
         }
-        // INSERT ... ON CONFLICT DO NOTHING: dois cadastros simultâneos do mesmo login
+        String dominio = email.substring(email.indexOf('@') + 1);
+        if (!dominiosPermitidos.contains(dominio)) {
+            throw new DadoInvalidoException("Use um e-mail corporativo: "
+                    + dominiosPermitidos.stream().sorted().map(d -> "@" + d).collect(Collectors.joining(" ou ")) + ".");
+        }
+        // INSERT ... ON CONFLICT DO NOTHING: dois cadastros simultâneos do mesmo e-mail
         // não quebram com erro de banco; o segundo recebe o conflito.
-        if (repository.inserirSeAusente(login, perfil.name()) == 0) {
-            throw new ConflitoException("Já existe um usuário com o login " + login + ".");
+        if (repository.inserirSeAusente(email, perfil.name()) == 0) {
+            throw new ConflitoException("Já existe um usuário com o e-mail " + email + ".");
         }
-        Usuario usuario = repository.findByLogin(login).orElseThrow();
-        auditar(autor, login, AcaoAuditoria.REGISTRO, null, perfil.name(), motivo);
+        Usuario usuario = repository.findByLogin(email).orElseThrow();
+        auditar(autor, email, AcaoAuditoria.REGISTRO, null, perfil.name(), null);
         return UsuarioResponse.de(usuario);
     }
 

@@ -9,14 +9,18 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @RestController
+
 public class AtividadeController {
 
     private final AtividadeService service;
+    private final ColetaRetroativaService retroativa;
 
-    public AtividadeController(AtividadeService service) {
+    public AtividadeController(AtividadeService service, ColetaRetroativaService retroativa) {
         this.service = service;
+        this.retroativa = retroativa;
     }
 
     @GetMapping("/api/sub-redes/{id}/atividade")
@@ -39,4 +43,12 @@ public class AtividadeController {
     public List<ColetaResponse> recentes() {
         return service.recentes();
     }
+
+    @PostMapping("/api/coletas/retroativa")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ColetaRetroativaResponse retroativa(@RequestParam(defaultValue = "1") int dias,
+            Authentication autenticacao) {
+        return retroativa.iniciar(dias, autenticacao.getName());
+    }
+
 }

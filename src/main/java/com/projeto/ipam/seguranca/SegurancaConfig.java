@@ -35,98 +35,113 @@ import jakarta.servlet.http.HttpServletResponse;
 @EnableWebSecurity
 public class SegurancaConfig {
 
-    @Bean
-    public SecurityFilterChain filtroDeSeguranca(HttpSecurity http, UsuarioService usuarioService) throws Exception {
-        http
-                .csrf(csrf -> csrf
-                        // O login não exige token (ver explicação na documentação do projeto).
-                        .ignoringRequestMatchers("/api/auth/login")
-                        // Credencial explícita no cabeçalho (scripts): o navegador não a envia sozinho.
-                        .ignoringRequestMatchers(requisicao -> requisicao.getHeader(HttpHeaders.AUTHORIZATION) != null))
+        @Bean
+        public SecurityFilterChain filtroDeSeguranca(HttpSecurity http, UsuarioService usuarioService)
+                        throws Exception {
+                http
+                                .csrf(csrf -> csrf
+                                                // O login não exige token (ver explicação na documentação do projeto).
+                                                .ignoringRequestMatchers("/api/auth/login")
+                                                // Credencial explícita no cabeçalho (scripts): o navegador não a envia
+                                                // sozinho.
+                                                .ignoringRequestMatchers(requisicao -> requisicao
+                                                                .getHeader(HttpHeaders.AUTHORIZATION) != null))
 
-                .addFilterBefore(new FiltroPerfilVigente(usuarioService), AuthorizationFilter.class)
+                                .addFilterBefore(new FiltroPerfilVigente(usuarioService), AuthorizationFilter.class)
 
-                // A matriz de perfis. A ordem importa: vale a primeira regra que corresponder.
-                .authorizeHttpRequests(regras -> regras
+                                // A matriz de perfis. A ordem importa: vale a primeira regra que corresponder.
+                                .authorizeHttpRequests(regras -> regras
 
-                        .requestMatchers(HttpMethod.GET, "/api/coletas").hasRole("ADMINISTRACAO")
-                        
-                        // Liberado a todos os perfis por enquanto; para restringir, troque por hasAnyRole(...).
-                        .requestMatchers(HttpMethod.POST, "/api/sub-redes/*/atividade/atualizar").authenticated()
+                                                .requestMatchers(HttpMethod.GET, "/api/coletas")
+                                                .hasRole("ADMINISTRACAO")
+                                                .requestMatchers(HttpMethod.POST, "/api/coletas/retroativa")
+                                                .hasRole("ADMINISTRACAO")
 
-                        .requestMatchers("/actuator/health", "/api/auth/login").permitAll()
-                        .requestMatchers("/api/auth/**").authenticated()
+                                                // Liberado a todos os perfis por enquanto; para restringir, troque por
+                                                // hasAnyRole(...).
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/sub-redes/*/atividade/atualizar")
+                                                .authenticated()
 
-                        // Gestão de usuários: só Administração, inclusive a consulta.
-                        .requestMatchers("/api/usuarios", "/api/usuarios/**").hasRole("ADMINISTRACAO")
-                        .requestMatchers("/api/auditoria/**").hasRole("ADMINISTRACAO")
-                        // Leitura: qualquer consulta.
-                        .requestMatchers(HttpMethod.GET, "/api/**").hasRole("LEITURA")
+                                                .requestMatchers("/actuator/health", "/api/auth/login").permitAll()
+                                                .requestMatchers("/api/auth/**").authenticated()
 
-                        // Administração: a estrutura do endereçamento.
-                        .requestMatchers("/api/vrfs", "/api/vrfs/*").hasRole("ADMINISTRACAO")
-                        .requestMatchers("/api/dominios", "/api/dominios/*").hasRole("ADMINISTRACAO")
-                        .requestMatchers("/api/vlans-padrao", "/api/vlans-padrao/**").hasRole("ADMINISTRACAO")
-                        .requestMatchers(HttpMethod.DELETE, "/api/sub-redes/*").hasRole("ADMINISTRACAO")
+                                                // Gestão de usuários: só Administração, inclusive a consulta.
+                                                .requestMatchers("/api/usuarios", "/api/usuarios/**")
+                                                .hasRole("ADMINISTRACAO")
+                                                .requestMatchers("/api/auditoria/**").hasRole("ADMINISTRACAO")
+                                                // Leitura: qualquer consulta.
+                                                .requestMatchers(HttpMethod.GET, "/api/**").hasRole("LEITURA")
 
-                        // Operação: as demais alterações (IPs, sub-redes, VLANs dos domínios).
-                        .requestMatchers("/api/**").hasRole("OPERACAO")
+                                                // Administração: a estrutura do endereçamento.
+                                                .requestMatchers("/api/vrfs", "/api/vrfs/*").hasRole("ADMINISTRACAO")
+                                                .requestMatchers("/api/dominios", "/api/dominios/*")
+                                                .hasRole("ADMINISTRACAO")
+                                                .requestMatchers("/api/vlans-padrao", "/api/vlans-padrao/**")
+                                                .hasRole("ADMINISTRACAO")
+                                                .requestMatchers(HttpMethod.DELETE, "/api/sub-redes/*")
+                                                .hasRole("ADMINISTRACAO")
 
-                        .anyRequest().authenticated())
+                                                // Operação: as demais alterações (IPs, sub-redes, VLANs dos domínios).
+                                                .requestMatchers("/api/**").hasRole("OPERACAO")
 
-                // Basic continua disponível para scripts; com o Entra, ficará restrito ao
-                // desenvolvimento.
-                .httpBasic(Customizer.withDefaults())
-                .exceptionHandling(excecoes -> excecoes
-                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
-                        .accessDeniedHandler(new NegacaoDeAcessoHandler()))
-                .logout(saida -> saida
-                        .logoutUrl("/api/auth/logout")
-                        .logoutSuccessHandler((requisicao, resposta, autenticacao) -> resposta
-                                .setStatus(HttpServletResponse.SC_NO_CONTENT)));
+                                                .anyRequest().authenticated())
 
-        return http.build();
-    }
+                                // Basic continua disponível para scripts; com o Entra, ficará restrito ao
+                                // desenvolvimento.
+                                .httpBasic(Customizer.withDefaults())
+                                .exceptionHandling(excecoes -> excecoes
+                                                .authenticationEntryPoint(
+                                                                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
+                                                .accessDeniedHandler(new NegacaoDeAcessoHandler()))
+                                .logout(saida -> saida
+                                                .logoutUrl("/api/auth/logout")
+                                                .logoutSuccessHandler((requisicao, resposta, autenticacao) -> resposta
+                                                                .setStatus(HttpServletResponse.SC_NO_CONTENT)));
 
-    // Administração inclui Operação, que inclui Leitura.
-    @Bean
-    static RoleHierarchy hierarquiaDePerfis() {
-        return RoleHierarchyImpl.withDefaultRolePrefix()
-                .role(Perfil.ADMINISTRACAO.name()).implies(Perfil.OPERACAO.name())
-                .role(Perfil.OPERACAO.name()).implies(Perfil.LEITURA.name())
-                .build();
-    }
+                return http.build();
+        }
 
-    @Bean
-    public PasswordEncoder codificadorDeSenha() {
-        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
-    }
+        // Administração inclui Operação, que inclui Leitura.
+        @Bean
+        static RoleHierarchy hierarquiaDePerfis() {
+                return RoleHierarchyImpl.withDefaultRolePrefix()
+                                .role(Perfil.ADMINISTRACAO.name()).implies(Perfil.OPERACAO.name())
+                                .role(Perfil.OPERACAO.name()).implies(Perfil.LEITURA.name())
+                                .build();
+        }
 
-    // Usuários de desenvolvimento. O perfil vem do banco; aqui só se confirma a
-    // senha.
-    // IPAM_DEV_USUARIOS_EXTRAS permite testar a gestão de usuários com várias
-    // pessoas (só em desenvolvimento).
-    @Bean
-    public UserDetailsService usuarios(@Value("${spring.security.user.name}") String nome,
-            @Value("${spring.security.user.password}") String senha,
-            @Value("${IPAM_DEV_USUARIOS_EXTRAS:}") String extras,
-            PasswordEncoder codificador) {
-        String senhaCodificada = codificador.encode(senha);
-        InMemoryUserDetailsManager gerenciador = new InMemoryUserDetailsManager();
-        Stream.concat(Stream.of(nome), Arrays.stream(extras.split(",")))
-                .map(String::strip)
-                .filter(login -> !login.isEmpty())
-                .distinct()
-                .forEach(login -> gerenciador.createUser(
-                        User.withUsername(login).password(senhaCodificada).authorities(List.of()).build()));
-        return gerenciador;
-    }
+        @Bean
+        public PasswordEncoder codificadorDeSenha() {
+                return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+        }
 
-    @Bean
-    public AuthenticationManager gerenciadorDeAutenticacao(UserDetailsService usuarios,
-            PasswordEncoder codificador) {
-        DaoAuthenticationProvider provedor = new DaoAuthenticationProvider(usuarios);
-        provedor.setPasswordEncoder(codificador);
-        return new ProviderManager(provedor);
-    }
+        // Usuários de desenvolvimento. O perfil vem do banco; aqui só se confirma a
+        // senha.
+        // IPAM_DEV_USUARIOS_EXTRAS permite testar a gestão de usuários com várias
+        // pessoas (só em desenvolvimento).
+        @Bean
+        public UserDetailsService usuarios(@Value("${spring.security.user.name}") String nome,
+                        @Value("${spring.security.user.password}") String senha,
+                        @Value("${IPAM_DEV_USUARIOS_EXTRAS:}") String extras,
+                        PasswordEncoder codificador) {
+                String senhaCodificada = codificador.encode(senha);
+                InMemoryUserDetailsManager gerenciador = new InMemoryUserDetailsManager();
+                Stream.concat(Stream.of(nome), Arrays.stream(extras.split(",")))
+                                .map(String::strip)
+                                .filter(login -> !login.isEmpty())
+                                .distinct()
+                                .forEach(login -> gerenciador.createUser(
+                                                User.withUsername(login).password(senhaCodificada)
+                                                                .authorities(List.of()).build()));
+                return gerenciador;
+        }
+
+        @Bean
+        public AuthenticationManager gerenciadorDeAutenticacao(UserDetailsService usuarios,
+                        PasswordEncoder codificador) {
+                DaoAuthenticationProvider provedor = new DaoAuthenticationProvider(usuarios);
+                provedor.setPasswordEncoder(codificador);
+                return new ProviderManager(provedor);
+        }
 }

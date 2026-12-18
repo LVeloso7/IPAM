@@ -35,7 +35,7 @@ public class UsuarioController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public UsuarioResponse cadastrar(@Valid @RequestBody NovoUsuarioRequest dados, Authentication autenticacao) {
-        return service.cadastrar(dados.login(), dados.perfil(), dados.motivo(), autenticacao.getName());
+        return service.cadastrar(dados.email(), dados.perfil(), autenticacao.getName());
     }
 
     @GetMapping("/auditoria")
